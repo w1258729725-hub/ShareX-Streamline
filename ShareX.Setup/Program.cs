@@ -1,4 +1,4 @@
-﻿#region License Information (GPL v3)
+#region License Information (GPL v3)
 
 /*
     ShareX - A program that allows you to take screenshots and share any file type
@@ -28,6 +28,7 @@ using ShareX.HelpersLib;
 using System;
 using System.Diagnostics;
 using System.IO;
+using System.Text;
 using System.Text.RegularExpressions;
 
 namespace ShareX.Setup
@@ -92,6 +93,9 @@ namespace ShareX.Setup
 
         private const string InnoSetupCompilerPath = @"C:\Program Files (x86)\Inno Setup 6\ISCC.exe";
 
+        /// <summary>Folder inside the portable package that holds the application files.</summary>
+        private const string PortableAppFolderName = "app";
+
         private static void Main(string[] args)
         {
             Console.WriteLine("ShareX setup started.");
@@ -117,6 +121,8 @@ namespace ShareX.Setup
             if (Job.HasFlag(SetupJobs.CreatePortable))
             {
                 CreateFolder(BinDir, PortableOutputDir, SetupJobs.CreatePortable);
+
+                CreatePortableLauncher(PortableOutputDir);
 
                 CreateZipFile(PortableOutputDir, PortableZipPath);
             }
@@ -403,6 +409,150 @@ namespace ShareX.Setup
             Version version = Version.Parse(AppVersion);
             int revision = version.Revision > -1 ? version.Revision : 0;
             return $"{version.Major}.{version.Minor}.{version.Build}.{revision}";
+        }
+
+        /// <summary>
+        /// Keeps ShareX.exe alone at the top of the portable package: every application file moves into an
+        /// "app" folder and the root exe becomes a small launcher, so the executable is easy to find after
+        /// extracting. The launcher is compiled with the .NET Framework compiler so it needs no runtime.
+        /// </summary>
+        private static void CreatePortableLauncher(string destination)
+        {
+            Console.WriteLine("Creating portable launcher: " + Path.Combine(destination, "ShareX.exe"));
+
+            string appDir = Path.Combine(destination, PortableAppFolderName);
+            Directory.CreateDirectory(appDir);
+
+            foreach (string file in Directory.GetFiles(destination))
+            {
+                File.Move(file, Path.Combine(appDir, Path.GetFileName(file)));
+            }
+
+            foreach (string directory in Directory.GetDirectories(destination))
+            {
+                if (string.Equals(Path.GetFullPath(directory), Path.GetFullPath(appDir), StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
+                Directory.Move(directory, Path.Combine(appDir, Path.GetFileName(directory)));
+            }
+
+            string source = Path.Combine(SetupDir, "PortableLauncher", "Launcher.cs.txt");
+            string prebuiltLauncher = Path.Combine(SetupDir, "PortableLauncher", "ShareX.Launcher.exe");
+            string launcherPath = Path.Combine(destination, "ShareX.exe");
+            string iconPath = Path.Combine(appDir, "ShareX_File_Icon.ico");
+
+            if (File.Exists(prebuiltLauncher))
+            {
+                File.Copy(prebuiltLauncher, launcherPath, true);
+            }
+            else
+            {
+                CompilePortableLauncher(source, launcherPath, iconPath);
+            }
+
+            if (!File.Exists(launcherPath))
+            {
+                throw new FileNotFoundException("The portable launcher was not created.", launcherPath);
+            }
+
+            File.WriteAllText(Path.Combine(destination, "请先读我.txt"), BuildPortableReadme(), new UTF8Encoding(true));
+
+            Console.WriteLine("Portable launcher created: " + launcherPath);
+        }
+
+        /// <summary>
+        /// Fallback for checkout where the launcher was not built by the project: compile it with the .NET
+        /// Framework compiler that ships with Windows.
+        /// </summary>
+        private static void CompilePortableLauncher(string source, string launcherPath, string iconPath)
+        {
+            if (!File.Exists(source))
+            {
+                throw new FileNotFoundException("The portable launcher source was not found.", source);
+            }
+
+            string compilerPath = GetCSharpCompilerPath();
+            if (compilerPath == null)
+            {
+                throw new FileNotFoundException("The .NET Framework C# compiler (csc.exe) was not found.");
+            }
+
+            StringBuilder arguments = new StringBuilder();
+            arguments.Append("/nologo /target:winexe /optimize+ ");
+            arguments.Append($"/out:\"{launcherPath}\" ");
+            arguments.Append("/r:System.dll /r:System.Windows.Forms.dll ");
+            if (File.Exists(iconPath))
+            {
+                arguments.Append($"/win32icon:\"{iconPath}\" ");
+            }
+            arguments.Append($"\"{source}\"");
+
+            ProcessStartInfo startInfo = new ProcessStartInfo(compilerPath, arguments.ToString())
+            {
+                UseShellExecute = true,
+                CreateNoWindow = true
+            };
+
+            using (Process process = Process.Start(startInfo))
+            {
+                process.WaitForExit();
+
+                if (process.ExitCode != 0)
+                {
+                    throw new Exception("The portable launcher could not be compiled. csc exit code: " + process.ExitCode +
+                        Environment.NewLine + "Command line: " + arguments);
+                }
+            }
+        }
+
+        private static string GetCSharpCompilerPath()
+        {
+            string windowsDir = Environment.GetFolderPath(Environment.SpecialFolder.Windows);
+            string[] candidates =
+            [
+                Path.Combine(windowsDir, "Microsoft.NET", "Framework64", "v4.0.30319", "csc.exe"),
+                Path.Combine(windowsDir, "Microsoft.NET", "Framework", "v4.0.30319", "csc.exe")
+            ];
+
+            foreach (string candidate in candidates)
+            {
+                if (File.Exists(candidate))
+                {
+                    return candidate;
+                }
+            }
+
+            return null;
+        }
+
+        private static string BuildPortableReadme()
+        {
+            StringBuilder text = new StringBuilder();
+            text.AppendLine("ShareX Streamline 便携版");
+            text.AppendLine("========================");
+            text.AppendLine();
+            text.AppendLine("双击 ShareX.exe 即可运行。");
+            text.AppendLine();
+            text.AppendLine("目录说明");
+            text.AppendLine("  ShareX.exe    启动器，单独放在最外层，方便查找");
+            text.AppendLine("  app\\          程序全部文件（运行时、语言包、OCR 模型、ffmpeg 等），不要删除或移动");
+            text.AppendLine("  请先读我.txt    本说明");
+            text.AppendLine();
+            text.AppendLine("注意事项");
+            text.AppendLine("  * 请先把压缩包完整解压，不要在压缩包里直接双击运行。");
+            text.AppendLine("  * app 文件夹必须和 ShareX.exe 放在同一目录，否则启动器会报找不到程序。");
+            text.AppendLine("  * 便携模式：配置、日志、截图、录像都写在 app\\ShareX\\ 下，换电脑复制整个目录即可。");
+            text.AppendLine("  * 首次运行若出现 Windows 安全提示，选择“更多信息 → 仍要运行”。");
+            text.AppendLine();
+            text.AppendLine("常用快捷键");
+            text.AppendLine("  Ctrl + Shift + X          区域截图");
+            text.AppendLine("  PrintScreen               全屏截图");
+            text.AppendLine("  Alt + PrintScreen         活动窗口截图");
+            text.AppendLine("  Ctrl + Shift + C          区域录屏");
+            text.AppendLine("  Ctrl + Shift + PrintScreen 录制 GIF");
+            return text.ToString();
         }
 
         private static void CreateZipFile(string source, string archivePath)

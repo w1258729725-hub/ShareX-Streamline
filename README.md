@@ -144,7 +144,15 @@ dotnet build -c Release -p:Platform=x64 --self-contained true -p:NuGetAudit=fals
 dotnet run --project ShareX.Setup -c Release -- -Job CreatePortable -Platform x64 -Silent
 ```
 
-产物：`Output/ShareX-<版本>-portable-x64.zip`，解压后双击 `ShareX.exe` 即可（便携模式，配置写在程序目录下的 `ShareX/` 文件夹）。
+产物：`Output/ShareX-<版本>-portable-x64.zip`。解压后的目录结构：
+
+```
+ShareX.exe         启动器（.NET Framework，无额外依赖），单独放在最外层方便查找
+请先读我.txt        简短说明
+app\               程序全部文件（运行时、语言包、OCR 模型、ffmpeg、Portable 标记），不要删除或移动
+```
+
+双击 `ShareX.exe` 即可运行（便携模式，配置与日志写在 `app\ShareX\` 下）。启动器只是把参数转发给 `app\ShareX.exe`，程序本体仍在 `app` 目录内。
 
 > 打包脚本会把 `ShareX/bin/Release/win-x64/` 下的 `ffmpeg.exe` 一起带上；如果没有该文件，请先把 ffmpeg 放到该目录。
 

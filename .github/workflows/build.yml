@@ -104,7 +104,7 @@ jobs:
           body: |
             ShareX 二次开发版（Streamline）便携包，自带 .NET 10 运行时与 ffmpeg。
 
-            解压后直接运行 `ShareX.exe`：便携模式下配置写在程序目录的 `ShareX\` 文件夹。
+            解压后直接运行最外层的 `ShareX.exe`：它是启动器，程序文件都在 `app\` 目录内，配置写在 `app\ShareX\` 文件夹。
 
             快捷键：`Ctrl+Shift+X` 区域截图、`PrintScreen` 全屏、`Alt+PrintScreen` 活动窗口、`Ctrl+Shift+C` 录屏、`Ctrl+Shift+PrintScreen` 录制 GIF。
           files: Output/ShareX-*-portable-x64.zip
@@ -143,7 +143,7 @@ jobs:
 
             ## 使用
 
-            便携包，自带 .NET 10 运行时与 ffmpeg。解压后直接运行 `ShareX.exe`，配置写在程序目录的 `ShareX\` 文件夹。
+            便携包，自带 .NET 10 运行时与 ffmpeg。解压后运行最外层的 `ShareX.exe`（启动器），程序文件在 `app\`，配置写在 `app\ShareX\`。
 
             | 功能 | 快捷键 |
             | --- | --- |

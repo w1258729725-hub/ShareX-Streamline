@@ -335,3 +335,6 @@ ResXManager.config.xml
 .claude/skills
 # Compiled on demand at runtime from the embedded UiaBridge.cs
 ShareX.ScreenCaptureLib/UiaBridge/UiaBridge.exe
+
+# Portable package launcher, compiled from Launcher.cs.txt during the build
+ShareX.Setup/PortableLauncher/*.exe

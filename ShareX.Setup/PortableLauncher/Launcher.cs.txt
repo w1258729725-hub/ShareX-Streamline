@@ -1,0 +1,93 @@
+// ShareX portable package launcher.
+//
+// This file is not compiled with ShareX.Setup: it is compiled with the .NET Framework csc.exe at packaging
+// time and placed in the root of the portable package, while every application file moves to the "app"
+// folder. That keeps ShareX.exe alone at the top level so it is easy to find after extracting.
+//
+// Targets .NET Framework 4.x on purpose: every supported Windows version already has it, so the launcher
+// adds no dependency and stays a few kilobytes.
+
+using System;
+using System.Diagnostics;
+using System.IO;
+using System.Reflection;
+using System.Text;
+using System.Windows.Forms;
+
+internal static class ShareXLauncher
+{
+    private const string AppFolderName = "app";
+
+    [STAThread]
+    private static int Main(string[] args)
+    {
+        string root = Path.GetDirectoryName(Assembly.GetExecutingAssembly().Location);
+        string appFolder = Path.Combine(root, AppFolderName);
+        string target = Path.Combine(appFolder, "ShareX.exe");
+
+        if (!File.Exists(target))
+        {
+            MessageBox.Show(
+                "未找到 " + AppFolderName + "\\ShareX.exe。\r\n\r\n请先把压缩包完整解压，再双击 ShareX.exe；不要单独复制 ShareX.exe。",
+                "ShareX", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            return 1;
+        }
+
+        ProcessStartInfo startInfo = new ProcessStartInfo(target)
+        {
+            WorkingDirectory = appFolder,
+            UseShellExecute = false
+        };
+
+        if (args.Length > 0)
+        {
+            StringBuilder arguments = new StringBuilder();
+
+            foreach (string argument in args)
+            {
+                if (arguments.Length > 0)
+                {
+                    arguments.Append(' ');
+                }
+
+                arguments.Append(Quote(argument));
+            }
+
+            startInfo.Arguments = arguments.ToString();
+        }
+
+        try
+        {
+            Process.Start(startInfo);
+            return 0;
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show("无法启动 ShareX：\r\n" + ex.Message, "ShareX", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            return 1;
+        }
+    }
+
+    private static string Quote(string value)
+    {
+        if (value.Length > 0 && value.IndexOfAny(new[] { ' ', '\t', '"' }) < 0)
+        {
+            return value;
+        }
+
+        StringBuilder quoted = new StringBuilder("\"");
+
+        foreach (char c in value)
+        {
+            if (c == '"')
+            {
+                quoted.Append('\\');
+            }
+
+            quoted.Append(c);
+        }
+
+        quoted.Append('"');
+        return quoted.ToString();
+    }
+}

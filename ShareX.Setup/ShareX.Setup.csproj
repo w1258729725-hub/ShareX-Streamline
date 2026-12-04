@@ -1,4 +1,4 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <TargetFramework>net10.0-windows</TargetFramework>
     <OutputType>Exe</OutputType>
@@ -8,4 +8,26 @@
   <ItemGroup>
     <ProjectReference Include="..\ShareX.HelpersLib\ShareX.HelpersLib.csproj" />
   </ItemGroup>
+
+  <!--
+    The portable package keeps ShareX.exe alone at the top level by placing a small launcher there and moving
+    every application file into an "app" folder. The launcher targets .NET Framework 4.x so it needs no
+    runtime of its own; it is compiled here with the .NET Framework compiler that ships with Windows.
+  -->
+  <PropertyGroup>
+    <PortableLauncherSource>$(MSBuildProjectDirectory)\PortableLauncher\Launcher.cs.txt</PortableLauncherSource>
+    <PortableLauncherOutput>$(MSBuildProjectDirectory)\PortableLauncher\ShareX.Launcher.exe</PortableLauncherOutput>
+    <PortableLauncherCompiler>$(WINDIR)\Microsoft.NET\Framework64\v4.0.30319\csc.exe</PortableLauncherCompiler>
+    <PortableLauncherIcon>$(MSBuildProjectDirectory)\..\ShareX\ShareX_File_Icon.ico</PortableLauncherIcon>
+  </PropertyGroup>
+
+  <Target Name="BuildPortableLauncher" BeforeTargets="Build"
+          Condition="'$(OS)' == 'Windows_NT' And Exists('$(PortableLauncherSource)')">
+    <Exec Command="&quot;$(PortableLauncherCompiler)&quot; /nologo /target:winexe /optimize+ /out:&quot;$(PortableLauncherOutput)&quot; /r:System.dll /r:System.Windows.Forms.dll /win32icon:&quot;$(PortableLauncherIcon)&quot; &quot;$(PortableLauncherSource)&quot;"
+          Condition="Exists('$(PortableLauncherCompiler)') And Exists('$(PortableLauncherIcon)')"
+          StandardOutputImportance="low" StandardErrorImportance="high" />
+    <Exec Command="&quot;$(PortableLauncherCompiler)&quot; /nologo /target:winexe /optimize+ /out:&quot;$(PortableLauncherOutput)&quot; /r:System.dll /r:System.Windows.Forms.dll &quot;$(PortableLauncherSource)&quot;"
+          Condition="Exists('$(PortableLauncherCompiler)') And !Exists('$(PortableLauncherIcon)')"
+          StandardOutputImportance="low" StandardErrorImportance="high" />
+  </Target>
 </Project>
