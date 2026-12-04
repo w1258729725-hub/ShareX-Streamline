@@ -1,0 +1,39 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:editorViews="using:ShareX.ImageEditor.Presentation.Views"
+        xmlns:localization="using:ShareX.Tools.Localization"
+        x:Class="ShareX.Tools.PinnedEditorWindow"
+        Title="{x:Static localization:Strings.PinToScreenWindow_Pinned_image}"
+        WindowDecorations="None"
+        ShowInTaskbar="False"
+        CanResize="False"
+        Topmost="True"
+        Background="Transparent"
+        TransparencyLevelHint="Transparent">
+    <Grid x:Name="LayoutRoot" Background="Transparent">
+        <Border x:Name="ImageHost"
+                ClipToBounds="True"
+                Background="Black">
+            <Grid>
+                <editorViews:EditorView x:Name="EditorWorkspace"/>
+                <Border x:Name="SelectionBorder"
+                        BorderThickness="2"
+                        BorderBrush="{DynamicResource ShareX.Brush.Accent}"
+                        IsHitTestVisible="False"/>
+                <Border x:Name="SizeLabel"
+                        Classes="tool-panel"
+                        HorizontalAlignment="Left"
+                        VerticalAlignment="Top"
+                        Margin="6"
+                        Padding="7,2"
+                        CornerRadius="3"
+                        IsHitTestVisible="False">
+                    <TextBlock x:Name="SizeText"
+                               FontSize="11"
+                               FontWeight="SemiBold"
+                               Foreground="{DynamicResource ShareX.Brush.Text}"/>
+                </Border>
+            </Grid>
+        </Border>
+    </Grid>
+</Window>

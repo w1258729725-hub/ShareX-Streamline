@@ -17,6 +17,25 @@
         <SolidColorBrush x:Key="Recorder.Record.Pressed" Color="#A02935"/>
     </Window.Resources>
     <Window.Styles>
+        <!-- Same show/hide motion as the region capture toolbar: fade and slide up when hidden. -->
+        <Style Selector="Border.recorder-bar-root">
+            <Setter Property="Opacity" Value="1"/>
+            <Setter Property="RenderTransform" Value="translateY(0px)"/>
+            <Setter Property="RenderTransformOrigin" Value="50%,0%"/>
+            <Setter Property="IsHitTestVisible" Value="True"/>
+            <Setter Property="Transitions">
+                <Transitions>
+                    <DoubleTransition Property="Opacity" Duration="0:0:0.2"/>
+                    <TransformOperationsTransition Property="RenderTransform" Duration="0:0:0.2"/>
+                </Transitions>
+            </Setter>
+
+            <Style Selector="^.hidden">
+                <Setter Property="Opacity" Value="0"/>
+                <Setter Property="RenderTransform" Value="translateY(-28px)"/>
+                <Setter Property="IsHitTestVisible" Value="False"/>
+            </Style>
+        </Style>
         <Style Selector="Button.recorder-setup, ToggleButton.recorder-setup">
             <Setter Property="Height" Value="36"/>
             <Setter Property="MinHeight" Value="36"/>
@@ -95,7 +114,7 @@
         </Style>
     </Window.Styles>
     <ThemeVariantScope>
-        <Border Padding="2" CornerRadius="8"
+        <Border x:Name="BarRoot" Classes="recorder-bar-root" Padding="2" CornerRadius="8"
                 Background="{DynamicResource ShareX.Brush.Background.Toolbar}"
                 BorderBrush="{DynamicResource ShareX.Brush.Border}" BorderThickness="1">
             <StackPanel Spacing="6">

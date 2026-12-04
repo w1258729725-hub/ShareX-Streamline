@@ -40,10 +40,11 @@ public partial class VideoTrimmerWindow : Window
     public VideoTrimmerWindow() : this("ffmpeg.exe") { }
 
     public VideoTrimmerWindow(string ffmpegPath, string? inputFilePath = null, Action? playNotificationSound = null,
-        Func<string?>? resolveFFmpegPath = null)
+        Func<string?>? resolveFFmpegPath = null, bool deleteSourceOnClose = false)
     {
         AvaloniaXamlLoader.Load(this);
-        _viewModel = new(ffmpegPath, this.FindControl<WindowsMediaPlayer>("Player")!, playNotificationSound, resolveFFmpegPath);
+        _viewModel = new(ffmpegPath, this.FindControl<WindowsMediaPlayer>("Player")!, playNotificationSound, resolveFFmpegPath,
+            deleteSourceOnClose ? inputFilePath : null);
         DataContext = _viewModel;
         RequestedThemeVariant = ThemeManager.GetCurrentTheme();
         _viewModel.SelectInputRequested = SelectInputAsync;
@@ -58,7 +59,32 @@ public partial class VideoTrimmerWindow : Window
         {
             if (!string.IsNullOrEmpty(inputFilePath)) await _viewModel.LoadInputAsync(inputFilePath);
         };
-        Closed += (_, _) => _viewModel.Dispose();
+        Closed += (_, _) =>
+        {
+            _viewModel.DeleteSourceOnClose();
+            _viewModel.Dispose();
+        };
+    }
+
+    protected override void OnKeyDown(KeyEventArgs e)
+    {
+        base.OnKeyDown(e);
+
+        if (e.Key == Key.Escape && _viewModel.IsAnnotating)
+        {
+            _viewModel.ExitAnnotationModeCommand.Execute(null);
+            e.Handled = true;
+            return;
+        }
+
+        if (e.Key is not (Key.Delete or Key.Back)) return;
+
+        // Let the annotation text box handle its own editing keys.
+        if (e.Source is TextBox) return;
+        if (!_viewModel.IsAnnotating || _viewModel.SelectedAnnotation == null) return;
+
+        _viewModel.DeleteAnnotationCommand.Execute(null);
+        e.Handled = true;
     }
 
     private async Task<string?> SelectInputAsync()

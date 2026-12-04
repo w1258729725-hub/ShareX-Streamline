@@ -1,4 +1,4 @@
-﻿#region License Information (GPL v3)
+#region License Information (GPL v3)
 
 /*
     ShareX - A program that allows you to take screenshots and share any file type
@@ -38,14 +38,14 @@ namespace ShareX
         public TaskSettings DefaultTaskSettings = new TaskSettings();
 
         public DateTime FirstTimeRunDate = DateTime.Now;
-        public bool ShowStartScreen = true;
-        public bool ShowIconPackPrompt = true;
+        public bool ShowStartScreen = false;
+        public bool ShowIconPackPrompt = false;
         public string FileUploadDefaultDirectory = "";
         public int NameParserAutoIncrementNumber = 0;
         public List<QuickTaskInfo> QuickTaskPresets = QuickTaskInfo.DefaultPresets;
 
         // Main window
-        public bool FirstTimeMinimizeToTray = true;
+        public bool FirstTimeMinimizeToTray = false;
         public bool ScreenshotDelayJustOnce = false;
 
         public ApplicationConfig()
@@ -72,7 +72,7 @@ namespace ShareX
         public HotkeyType TrayLeftDoubleClickAction = HotkeyType.OpenMainWindow;
         public HotkeyType TrayMiddleClickAction = HotkeyType.ClipboardUploadWithContentViewer;
 
-        public bool AutoCheckUpdate = true;
+        public bool AutoCheckUpdate = false;
         public UpdateChannel UpdateChannel = UpdateChannel.Release;
         // TEMP: For backward compatibility
         public bool CheckPreReleaseUpdates = false;

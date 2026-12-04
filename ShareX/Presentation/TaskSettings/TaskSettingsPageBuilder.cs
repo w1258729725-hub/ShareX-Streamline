@@ -642,6 +642,8 @@ internal sealed class TaskSettingsPageBuilder
                 Row(Strings.TaskSettingsWindow_GIFFPS, Number(() => capture.GIFFPS, value => capture.GIFFPS = (int)value, 1, HelpersOptions.DevMode ? 60 : 30)),
                 Check(Strings.TaskSettingsWindow_ShowCursorInRecording, () => capture.ScreenRecordShowCursor, value => capture.ScreenRecordShowCursor = value),
                 Check(Strings.TaskSettingsWindow_HighlightMouseWhileRecording, () => capture.ScreenRecordMouseHighlighter, value => capture.ScreenRecordMouseHighlighter = value),
+                Check(Strings.TaskSettingsWindow_ShowInputHintsInRecording, () => capture.ScreenRecordShowInputOverlay, value => capture.ScreenRecordShowInputOverlay = value),
+                Button(Strings.TaskSettingsWindow_InputHintsOptions, ShowInputOverlayOptions),
                 Button(Strings.TaskSettingsWindow_MouseHighlighterOptions, () => _window.NavigateToPage("tools-mouse-highlighter")),
                 Check(Strings.TaskSettingsWindow_ShowRecordingTimer, () => capture.ScreenRecordShowTimer, value => capture.ScreenRecordShowTimer = value),
                 Check(Strings.TaskSettingsWindow_ShowRecordingButtonLabels, () => capture.ScreenRecordShowButtonLabels, value => capture.ScreenRecordShowButtonLabels = value),
@@ -651,6 +653,12 @@ internal sealed class TaskSettingsPageBuilder
                 twoPass,
                 Check(Strings.TaskSettingsWindow_AskForConfirmationWhenAborting, () => capture.ScreenRecordAskConfirmationOnAbort, value => capture.ScreenRecordAskConfirmationOnAbort = value),
                 legacyOptions));
+    }
+
+    private void ShowInputOverlayOptions()
+    {
+        RecordingInputOverlayOptionsWindow window = new(_settings.CaptureSettings.ScreenRecordInputOverlayOptions);
+        window.Show();
     }
 
     private async Task ShowScreenRecordingOptions()

@@ -4628,6 +4628,15 @@ namespace ShareX.Tools.Localization {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to Pin to screen.
+        /// </summary>
+        public static string PinToScreenWindow_Pin_image {
+            get {
+                return ResourceManager.GetString("PinToScreenWindow_Pin_image", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to Pinned image.
         /// </summary>
         public static string PinToScreenWindow_Pinned_image {
@@ -4642,6 +4651,15 @@ namespace ShareX.Tools.Localization {
         public static string PinToScreenWindow_Reset_scale_and_opacity {
             get {
                 return ResourceManager.GetString("PinToScreenWindow_Reset_scale_and_opacity", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Save image….
+        /// </summary>
+        public static string PinToScreenWindow_Save_image {
+            get {
+                return ResourceManager.GetString("PinToScreenWindow_Save_image", resourceCulture);
             }
         }
         
@@ -5950,11 +5968,38 @@ namespace ShareX.Tools.Localization {
         }
 
         /// <summary>
+        ///   Copied to clipboard. Paste it into a chat window with Ctrl+V.
+        /// </summary>
+        public static string VideoTrimmer_CopiedToClipboard {
+            get {
+                return ResourceManager.GetString("VideoTrimmer_CopiedToClipboard", resourceCulture);
+            }
+        }
+
+        /// <summary>
         ///   Copies the original streams without re-encoding. Cut points may shift to nearby keyframes.
         /// </summary>
         public static string VideoTrimmer_CopyHint {
             get {
                 return ResourceManager.GetString("VideoTrimmer_CopyHint", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Copy to clipboard
+        /// </summary>
+        public static string VideoTrimmer_CopyToClipboard {
+            get {
+                return ResourceManager.GetString("VideoTrimmer_CopyToClipboard", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Could not copy the video file to the clipboard.
+        /// </summary>
+        public static string VideoTrimmer_CopyToClipboardFailed {
+            get {
+                return ResourceManager.GetString("VideoTrimmer_CopyToClipboardFailed", resourceCulture);
             }
         }
 
@@ -6076,11 +6121,29 @@ namespace ShareX.Tools.Localization {
         }
 
         /// <summary>
+        ///   Export GIF
+        /// </summary>
+        public static string VideoTrimmer_ExportGif {
+            get {
+                return ResourceManager.GetString("VideoTrimmer_ExportGif", resourceCulture);
+            }
+        }
+
+        /// <summary>
         ///   Saving trimmed video…
         /// </summary>
         public static string VideoTrimmer_Exporting {
             get {
                 return ResourceManager.GetString("VideoTrimmer_Exporting", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   GIF saved to {0} and copied to clipboard.
+        /// </summary>
+        public static string VideoTrimmer_GifCopied {
+            get {
+                return ResourceManager.GetString("VideoTrimmer_GifCopied", resourceCulture);
             }
         }
 
@@ -6101,6 +6164,9 @@ namespace ShareX.Tools.Localization {
                 return ResourceManager.GetString("VideoTrimmer_Cancel", resourceCulture);
             }
         }
+
+        
+        
 
         /// <summary>
         ///   Cancelled.
@@ -6195,5 +6261,41 @@ namespace ShareX.Tools.Localization {
         public static string OCRWindow_No_text_found => ResourceManager.GetString("OCRWindow_No_text_found", resourceCulture);
         public static string OCRWindow_Separate_paragraphs => ResourceManager.GetString("OCRWindow_Separate_paragraphs", resourceCulture);
         public static string OCRWindow_Copied_to_clipboard => ResourceManager.GetString("OCRWindow_Copied_to_clipboard", resourceCulture);
+        public static string RecordingInputOverlay_Settings => ResourceManager.GetString("RecordingInputOverlay_Settings", resourceCulture);
+        public static string RecordingInputOverlay_FontSize => ResourceManager.GetString("RecordingInputOverlay_FontSize", resourceCulture);
+        public static string RecordingInputOverlay_HoldDuration => ResourceManager.GetString("RecordingInputOverlay_HoldDuration", resourceCulture);
+        public static string RecordingInputOverlay_MaxChips => ResourceManager.GetString("RecordingInputOverlay_MaxChips", resourceCulture);
+        public static string RecordingInputOverlay_BackgroundColor => ResourceManager.GetString("RecordingInputOverlay_BackgroundColor", resourceCulture);
+        public static string RecordingInputOverlay_TextColor => ResourceManager.GetString("RecordingInputOverlay_TextColor", resourceCulture);
+        public static string RecordingInputOverlay_HighlightColor => ResourceManager.GetString("RecordingInputOverlay_HighlightColor", resourceCulture);
+        public static string RecordingInputOverlay_Help => ResourceManager.GetString("RecordingInputOverlay_Help", resourceCulture);
+
+        public static string VideoTrimmer_AnnotationBox => ResourceManager.GetString("VideoTrimmer_AnnotationBox", resourceCulture);
+        public static string VideoTrimmer_AnnotationBoxHint => ResourceManager.GetString("VideoTrimmer_AnnotationBoxHint", resourceCulture);
+        public static string VideoTrimmer_AnnotationClearAll => ResourceManager.GetString("VideoTrimmer_AnnotationClearAll", resourceCulture);
+        public static string VideoTrimmer_AnnotationClearAllHint => ResourceManager.GetString("VideoTrimmer_AnnotationClearAllHint", resourceCulture);
+        public static string VideoTrimmer_AnnotationColor => ResourceManager.GetString("VideoTrimmer_AnnotationColor", resourceCulture);
+        public static string VideoTrimmer_AnnotationColorHint => ResourceManager.GetString("VideoTrimmer_AnnotationColorHint", resourceCulture);
+        public static string VideoTrimmer_AnnotationContent => ResourceManager.GetString("VideoTrimmer_AnnotationContent", resourceCulture);
+        public static string VideoTrimmer_AnnotationContentHint => ResourceManager.GetString("VideoTrimmer_AnnotationContentHint", resourceCulture);
+        public static string VideoTrimmer_AnnotationDelete => ResourceManager.GetString("VideoTrimmer_AnnotationDelete", resourceCulture);
+        public static string VideoTrimmer_AnnotationDeleteHint => ResourceManager.GetString("VideoTrimmer_AnnotationDeleteHint", resourceCulture);
+        public static string VideoTrimmer_AnnotationEndAtPlayhead => ResourceManager.GetString("VideoTrimmer_AnnotationEndAtPlayhead", resourceCulture);
+        public static string VideoTrimmer_AnnotationFill => ResourceManager.GetString("VideoTrimmer_AnnotationFill", resourceCulture);
+        public static string VideoTrimmer_AnnotationFillColor => ResourceManager.GetString("VideoTrimmer_AnnotationFillColor", resourceCulture);
+        public static string VideoTrimmer_AnnotationFillDefault => ResourceManager.GetString("VideoTrimmer_AnnotationFillDefault", resourceCulture);
+        public static string VideoTrimmer_AnnotationFillHint => ResourceManager.GetString("VideoTrimmer_AnnotationFillHint", resourceCulture);
+        public static string VideoTrimmer_AnnotationFillNone => ResourceManager.GetString("VideoTrimmer_AnnotationFillNone", resourceCulture);
+        public static string VideoTrimmer_AnnotationSelect => ResourceManager.GetString("VideoTrimmer_AnnotationSelect", resourceCulture);
+        public static string VideoTrimmer_AnnotationSelectHint => ResourceManager.GetString("VideoTrimmer_AnnotationSelectHint", resourceCulture);
+        public static string VideoTrimmer_AnnotationSize => ResourceManager.GetString("VideoTrimmer_AnnotationSize", resourceCulture);
+        public static string VideoTrimmer_AnnotationSizeHint => ResourceManager.GetString("VideoTrimmer_AnnotationSizeHint", resourceCulture);
+        public static string VideoTrimmer_AnnotationStartAtPlayhead => ResourceManager.GetString("VideoTrimmer_AnnotationStartAtPlayhead", resourceCulture);
+        public static string VideoTrimmer_AnnotationStyleHint => ResourceManager.GetString("VideoTrimmer_AnnotationStyleHint", resourceCulture);
+        public static string VideoTrimmer_AnnotationText => ResourceManager.GetString("VideoTrimmer_AnnotationText", resourceCulture);
+        public static string VideoTrimmer_AnnotationTextHint => ResourceManager.GetString("VideoTrimmer_AnnotationTextHint", resourceCulture);
+        public static string VideoTrimmer_AnnotationWidth => ResourceManager.GetString("VideoTrimmer_AnnotationWidth", resourceCulture);
+        public static string VideoTrimmer_AnnotationWidthHint => ResourceManager.GetString("VideoTrimmer_AnnotationWidthHint", resourceCulture);
+        public static string VideoTrimmer_Annotations => ResourceManager.GetString("VideoTrimmer_Annotations", resourceCulture);
     }
 }

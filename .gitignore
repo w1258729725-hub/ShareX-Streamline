@@ -333,3 +333,5 @@ Output/
 APIKeysLocal.cs
 ResXManager.config.xml
 .claude/skills
+# Compiled on demand at runtime from the embedded UiaBridge.cs
+ShareX.ScreenCaptureLib/UiaBridge/UiaBridge.exe

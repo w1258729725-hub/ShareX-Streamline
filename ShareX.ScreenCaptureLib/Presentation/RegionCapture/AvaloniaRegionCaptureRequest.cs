@@ -52,6 +52,12 @@ public sealed class AvaloniaRegionCaptureRequest
     public bool EnableAnnotations { get; init; } = true;
 
     /// <summary>
+    /// Keeps the overlay open after a region is selected: only the host may commit or cancel it. The screen
+    /// recorder uses this so its setup bar can commit the selection when Record is pressed.
+    /// </summary>
+    public bool HostControlledCompletion { get; init; }
+
+    /// <summary>
     /// Allows <see cref="RegionCaptureOptions.MultiRegionMode"/> to select several regions. Only image captures
     /// enable this; callers that need a single rectangle leave it off.
     /// </summary>

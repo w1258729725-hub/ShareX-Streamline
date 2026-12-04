@@ -79,6 +79,8 @@ internal sealed class ScreenRecorderBarSettings
         target.GIFFPS = Capture.GIFFPS;
         target.ScreenRecordShowCursor = Capture.ScreenRecordShowCursor;
         target.ScreenRecordMouseHighlighter = Capture.ScreenRecordMouseHighlighter;
+        target.ScreenRecordShowInputOverlay = Capture.ScreenRecordShowInputOverlay;
+        target.ScreenRecordInputOverlayOptions = Capture.ScreenRecordInputOverlayOptions.Copy();
         target.ScreenRecordShowTimer = Capture.ScreenRecordShowTimer;
         target.ScreenRecordShowButtonLabels = Capture.ScreenRecordShowButtonLabels;
         target.ScreenRecordStartDelayEnabled = Capture.ScreenRecordStartDelayEnabled;

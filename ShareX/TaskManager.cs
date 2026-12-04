@@ -23,6 +23,7 @@
 
 #endregion License Information (GPL v3)
 
+using Avalonia.Threading;
 using ShareX.HelpersLib;
 using ShareX.HistoryLib;
 using ShareX.Localization;
@@ -312,6 +313,19 @@ namespace ShareX
                         SettingManager.SaveAllSettingsAsync();
                     }
                 }
+            }
+
+            // A capture that only opened the pinned editor has no file or URL to show, so its thumbnail is not kept
+            // in the main window task list.
+            if (task != null && task.RemoveFromTaskListOnComplete)
+            {
+                Dispatcher.UIThread.Post(() =>
+                {
+                    if (Tasks.Contains(task))
+                    {
+                        Remove(task);
+                    }
+                });
             }
         }
 

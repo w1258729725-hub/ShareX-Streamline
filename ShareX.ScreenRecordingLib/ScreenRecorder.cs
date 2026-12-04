@@ -175,6 +175,8 @@ public sealed class ScreenRecorder : IDisposable, IAsyncDisposable
             ownsOutput = true;
             using GraphicsDevice graphics = new(targets[0].Monitor);
             using MediaFoundationWriter? writer = options.IsGif ? null : MediaFoundationWriter.Create(graphics, options, width, height);
+            if (writer != null && (writer.Width != width || writer.Height != height))
+                ReportDiagnostic($"The recording area {width}x{height} was scaled to {writer.Width}x{writer.Height} because the video encoder requires a minimum frame size.");
             using GpuVideoProcessor processor = new(graphics, width, height, options.FramesPerSecond, !options.IsGif, writer?.Width ?? width, writer?.Height ?? height);
             using GifWriter? gifWriter = options.IsGif ? new(graphics, options, width, height) : null;
             Encoder = writer?.Encoder ?? GifWriter.Encoder;

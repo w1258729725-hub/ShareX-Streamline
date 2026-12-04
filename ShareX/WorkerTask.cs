@@ -62,6 +62,11 @@ namespace ShareX
         public Stream Data { get; private set; }
         public Bitmap Image { get; private set; }
         public bool KeepImage { get; set; }
+
+        /// <summary>
+        /// Set for captures that only open the pinned editor, so no task entry with a thumbnail is kept in the main window.
+        /// </summary>
+        public bool RemoveFromTaskListOnComplete { get; set; }
         public string Text { get; private set; }
 
         private ThreadWorker threadWorker;
@@ -616,7 +621,23 @@ namespace ShareX
             if (Info.TaskSettings.AfterCaptureJob.HasFlag(AfterCaptureTasks.PinToScreen))
             {
                 Image imageCopy = Image?.Copy();
-                TaskHelpers.PinToScreen(imageCopy, Info.TaskSettings);
+
+                // Region captures are pinned over the area they were captured from, so the image can be dragged
+                // away from where it was captured instead of always appearing in the placement corner.
+                System.Drawing.Rectangle captureRectangle = Info.Metadata?.CaptureRectangle ?? System.Drawing.Rectangle.Empty;
+                System.Drawing.Point? location = captureRectangle.Width > 0 && captureRectangle.Height > 0
+                    ? captureRectangle.Location
+                    : null;
+
+                if (location.HasValue)
+                {
+                    TaskHelpers.PinToScreenEditor(imageCopy, location, Info.TaskSettings, Info.Metadata);
+                    RemoveFromTaskListOnComplete = true;
+                }
+                else
+                {
+                    TaskHelpers.PinToScreen(imageCopy, null, Info.TaskSettings);
+                }
             }
 
             if (Info.TaskSettings.AfterCaptureJob.HasFlag(AfterCaptureTasks.SendImageToPrinter))

@@ -1475,7 +1475,31 @@
   <data name="MouseHighlighter_RecordingHelp" xml:space="preserve">
     <value>To highlight clicks in recordings, enable the mouse highlighter option in Task settings → Capture → Screen recorder.</value>
   </data>
-  <data name="MouseHighlighter_ReleaseCrosshairs" xml:space="preserve">
+    <data name="RecordingInputOverlay_Settings" xml:space="preserve">
+    <value>Input hint style</value>
+  </data>
+  <data name="RecordingInputOverlay_FontSize" xml:space="preserve">
+    <value>Font size (px)</value>
+  </data>
+  <data name="RecordingInputOverlay_HoldDuration" xml:space="preserve">
+    <value>Keep visible after release (ms)</value>
+  </data>
+  <data name="RecordingInputOverlay_MaxChips" xml:space="preserve">
+    <value>Maximum number of chips</value>
+  </data>
+  <data name="RecordingInputOverlay_BackgroundColor" xml:space="preserve">
+    <value>Background color</value>
+  </data>
+  <data name="RecordingInputOverlay_TextColor" xml:space="preserve">
+    <value>Text color</value>
+  </data>
+  <data name="RecordingInputOverlay_HighlightColor" xml:space="preserve">
+    <value>Pressed highlight color</value>
+  </data>
+  <data name="RecordingInputOverlay_Help" xml:space="preserve">
+    <value>Font size uses 96 DPI pixels and scales with the monitor DPI.</value>
+  </data>
+<data name="MouseHighlighter_ReleaseCrosshairs" xml:space="preserve">
     <value>Show crosshairs on secondary button release</value>
   </data>
   <data name="MouseHighlighter_Ripple" xml:space="preserve">
@@ -1838,11 +1862,17 @@
   <data name="PinToScreenWindow_Options" xml:space="preserve">
     <value>Options</value>
   </data>
+  <data name="PinToScreenWindow_Pin_image" xml:space="preserve">
+    <value>Pin to screen</value>
+  </data>
   <data name="PinToScreenWindow_Pinned_image" xml:space="preserve">
     <value>Pinned image</value>
   </data>
   <data name="PinToScreenWindow_Reset_scale_and_opacity" xml:space="preserve">
     <value>Reset scale and opacity</value>
+  </data>
+  <data name="PinToScreenWindow_Save_image" xml:space="preserve">
+    <value>Save image…</value>
   </data>
   <data name="QRCodeViewModel_Content_too_large" xml:space="preserve">
     <value>The content is too large for a QR code.</value>
@@ -2280,6 +2310,114 @@
     <value>All files (*.*)</value>
     <comment>All-files filter in the video and animated GIF trimmer file pickers.</comment>
   </data>
+  <data name="VideoTrimmer_AnnotationBox" xml:space="preserve">
+    <value>Box</value>
+    <comment>Annotation tool button: draws a box on the frame.</comment>
+  </data>
+  <data name="VideoTrimmer_AnnotationBoxHint" xml:space="preserve">
+    <value>Draw a box: pick this, then drag on the frame</value>
+    <comment>Tooltip of the box annotation tool button.</comment>
+  </data>
+  <data name="VideoTrimmer_AnnotationClearAll" xml:space="preserve">
+    <value>Clear all</value>
+    <comment>Toolbar button that removes every annotation.</comment>
+  </data>
+  <data name="VideoTrimmer_AnnotationClearAllHint" xml:space="preserve">
+    <value>Remove every annotation on this project</value>
+    <comment>Tooltip of the clear all annotations button.</comment>
+  </data>
+  <data name="VideoTrimmer_AnnotationColor" xml:space="preserve">
+    <value>Color</value>
+    <comment>Label of the annotation colour picker.</comment>
+  </data>
+  <data name="VideoTrimmer_AnnotationColorHint" xml:space="preserve">
+    <value>Outline colour for boxes, text colour for text</value>
+    <comment>Tooltip of the annotation colour picker.</comment>
+  </data>
+  <data name="VideoTrimmer_AnnotationContent" xml:space="preserve">
+    <value>Content</value>
+    <comment>Label of the text annotation content box.</comment>
+  </data>
+  <data name="VideoTrimmer_AnnotationContentHint" xml:space="preserve">
+    <value>Text rendered on the video</value>
+    <comment>Tooltip of the text annotation content box.</comment>
+  </data>
+  <data name="VideoTrimmer_AnnotationDelete" xml:space="preserve">
+    <value>Delete</value>
+    <comment>Toolbar button that deletes the selected annotation.</comment>
+  </data>
+  <data name="VideoTrimmer_AnnotationDeleteHint" xml:space="preserve">
+    <value>Delete the selected annotation (Delete key)</value>
+    <comment>Tooltip of the delete annotation button.</comment>
+  </data>
+  <data name="VideoTrimmer_AnnotationEndAtPlayhead" xml:space="preserve">
+    <value>Annotation ends at the playhead</value>
+    <comment>Tooltip of the button that moves the annotation end to the playhead.</comment>
+  </data>
+  <data name="VideoTrimmer_AnnotationFill" xml:space="preserve">
+    <value>Fill</value>
+    <comment>Label of the annotation fill picker.</comment>
+  </data>
+  <data name="VideoTrimmer_AnnotationFillColor" xml:space="preserve">
+    <value>Color</value>
+    <comment>Fill preset that uses the annotation's own colour.</comment>
+  </data>
+  <data name="VideoTrimmer_AnnotationFillDefault" xml:space="preserve">
+    <value>Default</value>
+    <comment>Fill preset that uses the neutral dark plate.</comment>
+  </data>
+  <data name="VideoTrimmer_AnnotationFillHint" xml:space="preserve">
+    <value>Overlay opacity; None removes the mask completely</value>
+    <comment>Tooltip of the annotation fill picker.</comment>
+  </data>
+  <data name="VideoTrimmer_AnnotationFillNone" xml:space="preserve">
+    <value>None</value>
+    <comment>Fill preset that removes the overlay mask.</comment>
+  </data>
+  <data name="VideoTrimmer_AnnotationSelect" xml:space="preserve">
+    <value>Select</value>
+    <comment>Annotation tool button: selects and moves existing annotations.</comment>
+  </data>
+  <data name="VideoTrimmer_AnnotationSelectHint" xml:space="preserve">
+    <value>Select and move existing annotations</value>
+    <comment>Tooltip of the select annotation tool button.</comment>
+  </data>
+  <data name="VideoTrimmer_AnnotationSize" xml:space="preserve">
+    <value>Size</value>
+    <comment>Label of the text annotation font size box.</comment>
+  </data>
+  <data name="VideoTrimmer_AnnotationSizeHint" xml:space="preserve">
+    <value>Text size in video pixels</value>
+    <comment>Tooltip of the text annotation font size box.</comment>
+  </data>
+  <data name="VideoTrimmer_AnnotationStartAtPlayhead" xml:space="preserve">
+    <value>Annotation starts at the playhead</value>
+    <comment>Tooltip of the button that moves the annotation start to the playhead.</comment>
+  </data>
+  <data name="VideoTrimmer_AnnotationStyleHint" xml:space="preserve">
+    <value>Select a text or box on the frame to edit its style here.</value>
+    <comment>Hint shown while no annotation is selected.</comment>
+  </data>
+  <data name="VideoTrimmer_AnnotationText" xml:space="preserve">
+    <value>Text</value>
+    <comment>Annotation tool button: places a text annotation.</comment>
+  </data>
+  <data name="VideoTrimmer_AnnotationTextHint" xml:space="preserve">
+    <value>Place a text annotation: pick this, then click the frame</value>
+    <comment>Tooltip of the text annotation tool button.</comment>
+  </data>
+  <data name="VideoTrimmer_AnnotationWidth" xml:space="preserve">
+    <value>Width</value>
+    <comment>Label of the annotation border width box.</comment>
+  </data>
+  <data name="VideoTrimmer_AnnotationWidthHint" xml:space="preserve">
+    <value>Border thickness in video pixels</value>
+    <comment>Tooltip of the annotation border width box.</comment>
+  </data>
+  <data name="VideoTrimmer_Annotations" xml:space="preserve">
+    <value>Annotations</value>
+    <comment>Heading of the annotation toolbar in the video trimmer.</comment>
+  </data>
   <data name="VideoTrimmer_Cancel" xml:space="preserve">
     <value>Cancel</value>
   </data>
@@ -2289,8 +2427,17 @@
   <data name="VideoTrimmer_ChooseVideo" xml:space="preserve">
     <value>Open or drop a video to begin</value>
   </data>
+  <data name="VideoTrimmer_CopiedToClipboard" xml:space="preserve">
+    <value>Copied to clipboard. Paste it into a chat window with Ctrl+V.</value>
+  </data>
   <data name="VideoTrimmer_CopyHint" xml:space="preserve">
     <value>Copies the original streams without re-encoding. Cut points may shift to nearby keyframes.</value>
+  </data>
+  <data name="VideoTrimmer_CopyToClipboard" xml:space="preserve">
+    <value>Copy to clipboard</value>
+  </data>
+  <data name="VideoTrimmer_CopyToClipboardFailed" xml:space="preserve">
+    <value>Could not copy the file to the clipboard.</value>
   </data>
   <data name="VideoTrimmer_Duration" xml:space="preserve">
     <value>Duration:</value>
@@ -2304,8 +2451,14 @@
   <data name="VideoTrimmer_Export" xml:space="preserve">
     <value>Save trimmed video…</value>
   </data>
+  <data name="VideoTrimmer_ExportGif" xml:space="preserve">
+    <value>Export GIF</value>
+  </data>
   <data name="VideoTrimmer_Exporting" xml:space="preserve">
     <value>Saving trimmed video…</value>
+  </data>
+  <data name="VideoTrimmer_GifCopied" xml:space="preserve">
+    <value>GIF saved to {0} and copied to clipboard.</value>
   </data>
   <data name="VideoTrimmer_InvalidVideo" xml:space="preserve">
     <value>Select a video with a known, finite duration.</value>

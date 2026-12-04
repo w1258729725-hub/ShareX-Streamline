@@ -40,17 +40,27 @@ public static class RegionCaptureToolbar
 {
     public const string EllipseRegionItemId = "RegionEllipse";
     public const string FreehandRegionItemId = "RegionFreehand";
+    public const string CopyImageItemId = "RegionCopyImage";
+    public const string SaveImageItemId = "RegionSaveImage";
+    public const string PinToScreenItemId = "RegionPinToScreen";
 
     // The ShareX 21 ellipse and freehand region tools. Hidden until turned on in the toolbar customization.
-    private static IReadOnlyList<ToolbarHostItemDefinition> CreateRegionItems() =>
+    private static IReadOnlyList<ToolbarHostItemDefinition> CreateLeadingRegionItems() =>
     [
         new(EllipseRegionItemId, Strings.RegionCaptureWindow_EllipseRegion, ImageEditorIcons.RegionEllipse, IsVisibleByDefault: false),
         new(FreehandRegionItemId, Strings.RegionCaptureWindow_FreehandRegion, ImageEditorIcons.RegionFreehand, IsVisibleByDefault: false)
     ];
 
+    private static IReadOnlyList<ToolbarHostItemDefinition> CreateTrailingRegionItems() =>
+    [
+        new(CopyImageItemId, Strings.RegionCaptureWindow_CopyImage, AppIcons.Copy, BeginGroupByDefault: true),
+        new(SaveImageItemId, Strings.RegionCaptureWindow_SaveImage, AppIcons.Save),
+        new(PinToScreenItemId, Strings.RegionCaptureWindow_PinToScreen, AppIcons.Pin)
+    ];
+
     public static IReadOnlyList<ToolbarCustomizationItemViewModel> CreateItems(IReadOnlyList<ImageEditorToolbarItemOptions>? options = null)
     {
-        return ToolbarCustomizationItemViewModel.CreateFromOptions(options, CreateRegionItems())
+        return ToolbarCustomizationItemViewModel.CreateFromOptions(options, CreateLeadingRegionItems(), CreateTrailingRegionItems())
             .Where(item => item.IsHostItem ||
                 (item.Tool.HasValue && item.Tool.Value is not EditorTool.Crop and not EditorTool.CutOut))
             .ToList();

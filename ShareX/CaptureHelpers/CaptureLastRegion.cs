@@ -65,7 +65,7 @@ namespace ShareX
                     bmp = masked;
                 }
 
-                return new TaskMetadata(bmp);
+                return new TaskMetadata(bmp) { CaptureRectangle = bounds };
             }
 
             return null;

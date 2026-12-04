@@ -81,7 +81,10 @@ public partial class ScreenRecordWindow : Window, IDisposable
     private PixelPoint _dragWindowOrigin;
     private double _windowScaling = 1;
     private int _frameLeftPixels;
+    private int _frameTopPixels;
     private int _toolbarLeftPixels;
+    private int _toolbarTopPixels;
+    private bool _toolbarOnTop;
     private int _lastIconStatus = -1;
     private int _restartRequested;
     private bool _configuringGeometry;
@@ -175,7 +178,7 @@ public partial class ScreenRecordWindow : Window, IDisposable
 
     public DrawingRectangle RecordingRegion => new(
         Position.X + _frameLeftPixels + BorderPixels,
-        Position.Y + BorderPixels,
+        Position.Y + _frameTopPixels + BorderPixels,
         _captureWidth,
         _captureHeight);
 
@@ -602,7 +605,8 @@ public partial class ScreenRecordWindow : Window, IDisposable
     {
         double scaling = GetScreenScaling(_initialPosition);
         ConfigureGeometry(scaling);
-        Helpers.EnsureWindowPosition(this, _initialPosition.X - _frameLeftPixels, _initialPosition.Y);
+        // ConfigureGeometry already placed the window so the frame sits on the recording region.
+        Helpers.EnsureWindowPosition(this, Position.X, Position.Y);
         ApplyToolWindowStyle();
         ApplyNativeWindowRegion();
         Dispatcher.UIThread.Post(ApplyNativeWindowRegion, DispatcherPriority.Loaded);
@@ -633,41 +637,71 @@ public partial class ScreenRecordWindow : Window, IDisposable
 
         try
         {
-            int recordingLeft = Position.X + _frameLeftPixels + BorderPixels;
+            // The frame always stays exactly on the recording region; only the toolbar moves around it.
+            int frameScreenLeft = Position.X + _frameLeftPixels + BorderPixels;
+            int frameScreenTop = Position.Y + _frameTopPixels + BorderPixels;
 
             _windowScaling = Math.Max(0.5, scaling);
 
             int frameWidthPixels = _captureWidth + BorderPixels * 2;
             int frameHeightPixels = _captureHeight + BorderPixels * 2;
             int toolbarWidthPixels = (int)Math.Ceiling(DisplayedToolbarWidth * _windowScaling);
-            int contentWidthPixels = Math.Max(frameWidthPixels, toolbarWidthPixels);
+            int toolbarHeightPixels = (int)Math.Ceiling(ToolbarHeight * _windowScaling);
+            int gapPixels = ToolbarGapPixels;
 
-            _frameLeftPixels = (contentWidthPixels - frameWidthPixels) / 2;
-            _toolbarLeftPixels = (contentWidthPixels - toolbarWidthPixels) / 2;
+            DrawingRectangle screen = CaptureHelpers.GetScreenBounds();
 
-            double frameLeft = _frameLeftPixels / _windowScaling;
-            double toolbarLeft = _toolbarLeftPixels / _windowScaling;
-            double frameWidth = frameWidthPixels / _windowScaling;
-            double frameHeight = frameHeightPixels / _windowScaling;
-            double gap = ToolbarGapPixels / _windowScaling;
+            // Horizontal: center the toolbar on the frame, then keep the whole bar on screen.
+            int frameCenterX = frameScreenLeft + _captureWidth / 2;
+            int toolbarScreenLeft = frameCenterX - toolbarWidthPixels / 2;
+            int maxToolbarLeft = Math.Max(screen.Left, screen.Right - toolbarWidthPixels);
+            toolbarScreenLeft = Math.Clamp(toolbarScreenLeft, screen.Left, maxToolbarLeft);
 
-            PixelPoint centeredPosition = new(
-                recordingLeft - _frameLeftPixels - BorderPixels,
-                Position.Y);
+            int frameLeft = frameScreenLeft - BorderPixels;
+            int frameRight = frameLeft + frameWidthPixels;
+            int toolbarRight = toolbarScreenLeft + toolbarWidthPixels;
 
-            if (Position != centeredPosition)
+            int windowLeft = Math.Min(frameLeft, toolbarScreenLeft);
+            int windowRight = Math.Max(frameRight, toolbarRight);
+            int contentWidthPixels = Math.Max(1, windowRight - windowLeft);
+
+            _frameLeftPixels = frameLeft - windowLeft;
+            _toolbarLeftPixels = toolbarScreenLeft - windowLeft;
+
+            // Vertical: below the frame when it fits, above it when the region sits at the bottom edge.
+            int frameTop = frameScreenTop - BorderPixels;
+            int frameBottom = frameTop + frameHeightPixels;
+            int belowTop = frameBottom + gapPixels;
+            int aboveTop = frameTop - gapPixels - toolbarHeightPixels;
+
+            bool fitsBelow = belowTop + toolbarHeightPixels <= screen.Bottom;
+            _toolbarOnTop = !fitsBelow && aboveTop >= screen.Top;
+
+            int toolbarScreenTop = _toolbarOnTop ? aboveTop : belowTop;
+
+            int windowTop = Math.Min(frameTop, toolbarScreenTop);
+            int windowBottom = Math.Max(frameBottom, toolbarScreenTop + toolbarHeightPixels);
+            int contentHeightPixels = Math.Max(1, windowBottom - windowTop);
+
+            _frameTopPixels = frameTop - windowTop;
+            _toolbarTopPixels = toolbarScreenTop - windowTop;
+
+            PixelPoint targetPosition = new(windowLeft, windowTop);
+
+            if (Position != targetPosition)
             {
-                Position = centeredPosition;
+                Position = targetPosition;
             }
 
-            Avalonia.Controls.Canvas.SetLeft(RegionBorder, frameLeft);
-            RegionBorder.Width = frameWidth;
-            RegionBorder.Height = frameHeight;
-            Avalonia.Controls.Canvas.SetLeft(Toolbar, toolbarLeft);
-            Avalonia.Controls.Canvas.SetTop(Toolbar, frameHeight + gap);
+            Avalonia.Controls.Canvas.SetLeft(RegionBorder, _frameLeftPixels / _windowScaling);
+            Avalonia.Controls.Canvas.SetTop(RegionBorder, _frameTopPixels / _windowScaling);
+            RegionBorder.Width = frameWidthPixels / _windowScaling;
+            RegionBorder.Height = frameHeightPixels / _windowScaling;
+            Avalonia.Controls.Canvas.SetLeft(Toolbar, _toolbarLeftPixels / _windowScaling);
+            Avalonia.Controls.Canvas.SetTop(Toolbar, _toolbarTopPixels / _windowScaling);
 
             Width = contentWidthPixels / _windowScaling;
-            Height = frameHeight + gap + ToolbarHeight;
+            Height = contentHeightPixels / _windowScaling;
 
             if (IsVisible)
             {
@@ -711,21 +745,24 @@ public partial class ScreenRecordWindow : Window, IDisposable
 
         int frameWidth = _captureWidth + BorderPixels * 2;
         int frameHeight = _captureHeight + BorderPixels * 2;
-        int toolbarTop = frameHeight + ToolbarGapPixels;
         int toolbarWidth = (int)Math.Ceiling(DisplayedToolbarWidth * _windowScaling);
         int toolbarHeight = (int)Math.Ceiling(ToolbarHeight * _windowScaling);
 
-        IntPtr windowRegion = CreateRectRgn(_frameLeftPixels, 0, _frameLeftPixels + frameWidth, frameHeight);
+        IntPtr windowRegion = CreateRectRgn(
+            _frameLeftPixels,
+            _frameTopPixels,
+            _frameLeftPixels + frameWidth,
+            _frameTopPixels + frameHeight);
         IntPtr apertureRegion = CreateRectRgn(
             _frameLeftPixels + BorderPixels,
-            BorderPixels,
+            _frameTopPixels + BorderPixels,
             _frameLeftPixels + frameWidth - BorderPixels,
-            frameHeight - BorderPixels);
+            _frameTopPixels + frameHeight - BorderPixels);
         IntPtr toolbarRegion = CreateRectRgn(
             _toolbarLeftPixels,
-            toolbarTop,
+            _toolbarTopPixels,
             _toolbarLeftPixels + toolbarWidth,
-            toolbarTop + toolbarHeight);
+            _toolbarTopPixels + toolbarHeight);
 
         if (windowRegion == IntPtr.Zero || apertureRegion == IntPtr.Zero || toolbarRegion == IntPtr.Zero)
         {
@@ -774,7 +811,7 @@ public partial class ScreenRecordWindow : Window, IDisposable
             _dragWindowOrigin.Y + pointer.Y - _dragPointerOrigin.Y);
         DrawingRectangle recordingRegion = new(
             candidate.X + _frameLeftPixels + BorderPixels,
-            candidate.Y + BorderPixels,
+            candidate.Y + _frameTopPixels + BorderPixels,
             _captureWidth,
             _captureHeight);
 

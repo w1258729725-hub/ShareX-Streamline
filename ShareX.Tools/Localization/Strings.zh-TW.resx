@@ -2284,6 +2284,87 @@
   <data name="VideoTrimmer_AllFiles" xml:space="preserve">
     <value>所有檔案 (*.*)</value>
   </data>
+  <data name="VideoTrimmer_AnnotationBox" xml:space="preserve">
+    <value>方框</value>
+  </data>
+  <data name="VideoTrimmer_AnnotationBoxHint" xml:space="preserve">
+    <value>繪製方框：先選取此項，然後在畫面上拖曳</value>
+  </data>
+  <data name="VideoTrimmer_AnnotationClearAll" xml:space="preserve">
+    <value>全部清除</value>
+  </data>
+  <data name="VideoTrimmer_AnnotationClearAllHint" xml:space="preserve">
+    <value>移除此專案中的所有標註</value>
+  </data>
+  <data name="VideoTrimmer_AnnotationColor" xml:space="preserve">
+    <value>顏色</value>
+  </data>
+  <data name="VideoTrimmer_AnnotationColorHint" xml:space="preserve">
+    <value>方框的框線顏色，文字的文字顏色</value>
+  </data>
+  <data name="VideoTrimmer_AnnotationContent" xml:space="preserve">
+    <value>內容</value>
+  </data>
+  <data name="VideoTrimmer_AnnotationContentHint" xml:space="preserve">
+    <value>渲染到影片上的文字</value>
+  </data>
+  <data name="VideoTrimmer_AnnotationDelete" xml:space="preserve">
+    <value>刪除</value>
+  </data>
+  <data name="VideoTrimmer_AnnotationDeleteHint" xml:space="preserve">
+    <value>刪除選取的標註（Delete 鍵）</value>
+  </data>
+  <data name="VideoTrimmer_AnnotationEndAtPlayhead" xml:space="preserve">
+    <value>標註結束於播放頭位置</value>
+  </data>
+  <data name="VideoTrimmer_AnnotationFill" xml:space="preserve">
+    <value>填滿</value>
+  </data>
+  <data name="VideoTrimmer_AnnotationFillColor" xml:space="preserve">
+    <value>顏色</value>
+  </data>
+  <data name="VideoTrimmer_AnnotationFillDefault" xml:space="preserve">
+    <value>預設</value>
+  </data>
+  <data name="VideoTrimmer_AnnotationFillHint" xml:space="preserve">
+    <value>遮罩不透明度；選擇「無」將完全移除遮罩</value>
+  </data>
+  <data name="VideoTrimmer_AnnotationFillNone" xml:space="preserve">
+    <value>無</value>
+  </data>
+  <data name="VideoTrimmer_AnnotationSelect" xml:space="preserve">
+    <value>選取</value>
+  </data>
+  <data name="VideoTrimmer_AnnotationSelectHint" xml:space="preserve">
+    <value>選取並移動既有的標註</value>
+  </data>
+  <data name="VideoTrimmer_AnnotationSize" xml:space="preserve">
+    <value>大小</value>
+  </data>
+  <data name="VideoTrimmer_AnnotationSizeHint" xml:space="preserve">
+    <value>文字大小（以影片像素為單位）</value>
+  </data>
+  <data name="VideoTrimmer_AnnotationStartAtPlayhead" xml:space="preserve">
+    <value>標註開始於播放頭位置</value>
+  </data>
+  <data name="VideoTrimmer_AnnotationStyleHint" xml:space="preserve">
+    <value>在畫面上選取文字或方框，即可在此處編輯其樣式。</value>
+  </data>
+  <data name="VideoTrimmer_AnnotationText" xml:space="preserve">
+    <value>文字</value>
+  </data>
+  <data name="VideoTrimmer_AnnotationTextHint" xml:space="preserve">
+    <value>新增文字標註：先選取此項，然後點擊畫面</value>
+  </data>
+  <data name="VideoTrimmer_AnnotationWidth" xml:space="preserve">
+    <value>粗細</value>
+  </data>
+  <data name="VideoTrimmer_AnnotationWidthHint" xml:space="preserve">
+    <value>框線粗細（以影片像素為單位）</value>
+  </data>
+  <data name="VideoTrimmer_Annotations" xml:space="preserve">
+    <value>標註</value>
+  </data>
   <data name="VideoTrimmer_Cancel" xml:space="preserve">
     <value>取消</value>
   </data>

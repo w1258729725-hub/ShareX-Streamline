@@ -35,6 +35,12 @@ namespace ShareX
 
         public Bitmap Image { get; set; }
 
+        /// <summary>
+        /// Screen coordinates of the region the image was captured from when it came from a region capture,
+        /// otherwise <see cref="System.Drawing.Rectangle.Empty"/>.
+        /// </summary>
+        public System.Drawing.Rectangle CaptureRectangle { get; set; }
+
         private string windowTitle;
 
         public string WindowTitle

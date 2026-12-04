@@ -24,6 +24,7 @@
 #endregion License Information (GPL v3)
 
 using Avalonia;
+using SkiaSharp;
 using Avalonia.Controls;
 using Avalonia.Platform;
 using Avalonia.Threading;
@@ -57,6 +58,7 @@ public sealed class WindowsMediaPlayer : NativeControlHost, IDisposable
     private WindowsVideoPresenter? _presenter;
     private WindowsVideoOnlySource? _videoOnlySource;
     private nint _window;
+    private readonly LayeredOverlayWindow _videoOverlay = new();
     private int _generation;
     private double _duration;
     private double _videoAspectRatio;
@@ -228,6 +230,39 @@ public sealed class WindowsMediaPlayer : NativeControlHost, IDisposable
     {
         Dispatcher.UIThread.VerifyAccess();
         CloseMedia();
+    }
+
+    /// <summary>
+    /// Shows or hides the native video child window. The annotation layer lives in the Avalonia visual
+    /// tree, and a native child window always paints above it, so the video has to be hidden while the
+    /// user annotates a still frame.
+    /// </summary>
+    public void SetPreviewVisible(bool visible)
+    {
+        if (_window == 0) return;
+        ShowWindow(_window, visible ? 5 : 0);
+        if (!visible) UpdateVideoOverlay(null);
+    }
+
+    /// <summary>Client size of the native video surface, in physical pixels.</summary>
+    internal (int Width, int Height) VideoClientSize
+    {
+        get
+        {
+            if (_window == 0 || !GetClientRect(_window, out RawRect rect)) return (0, 0);
+            return (Math.Max(0, rect.Right - rect.Left), Math.Max(0, rect.Bottom - rect.Top));
+        }
+    }
+
+    /// <summary>Draws an annotation bitmap on a layered child window above the video, or hides it when null.</summary>
+    internal void UpdateVideoOverlay(SKBitmap? bitmap)
+    {
+        if (_window == 0)
+        {
+            return;
+        }
+
+        _videoOverlay.Update(GetParent(_window), _window, bitmap);
     }
 
     public void Seek(double seconds)
@@ -556,7 +591,12 @@ public sealed class WindowsMediaPlayer : NativeControlHost, IDisposable
     private static extern bool DestroyWindow(nint window);
     [DllImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool ShowWindow(nint window, int command);
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool GetClientRect(nint window, out RawRect rectangle);
+    [DllImport("user32.dll")]
+    private static extern nint GetParent(nint window);
     [DllImport("user32.dll")]
     private static extern nint SetCapture(nint window);
     [DllImport("user32.dll")]

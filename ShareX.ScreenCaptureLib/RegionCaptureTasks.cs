@@ -68,9 +68,9 @@ public static class RegionCaptureTasks
     }
 
     public static async Task<(Rectangle Rectangle, WindowInfo? WindowInfo)?> GetRectangleRegionAsync(
-        RegionCaptureOptions? options = null)
+        RegionCaptureOptions? options = null, bool hostControlledCompletion = false)
     {
-        AvaloniaRegionCaptureResult? result = await CaptureAsync(options);
+        AvaloniaRegionCaptureResult? result = await CaptureAsync(options, hostControlledCompletion);
         if (result == null)
         {
             return null;
@@ -126,7 +126,8 @@ public static class RegionCaptureTasks
         return result;
     }
 
-    private static async Task<AvaloniaRegionCaptureResult?> CaptureAsync(RegionCaptureOptions? options)
+    private static async Task<AvaloniaRegionCaptureResult?> CaptureAsync(RegionCaptureOptions? options,
+        bool hostControlledCompletion = false)
     {
         options ??= new RegionCaptureOptions();
 
@@ -152,7 +153,8 @@ public static class RegionCaptureTasks
             ScreenBounds = screenBounds,
             RegionCaptureOptions = options,
             ImageEditorOptions = new ImageEditorOptions(),
-            EnableAnnotations = false
+            EnableAnnotations = false,
+            HostControlledCompletion = hostControlledCompletion
         };
 
         return await RegionCaptureIntegration.CaptureAsync(request);

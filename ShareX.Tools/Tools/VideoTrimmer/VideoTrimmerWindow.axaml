@@ -10,8 +10,19 @@
         Background="{DynamicResource ShareX.Brush.Background.Main}"
         Width="900" Height="720" MinWidth="760" MinHeight="620"
         WindowStartupLocation="CenterScreen">
+    <Window.Styles>
+        <!-- The width dropdown shows five rows; the rest is reached with the mouse wheel or the scrollbar. -->
+        <Style Selector="ComboBox.stroke-width ComboBoxItem">
+            <Setter Property="Height" Value="28"/>
+            <Setter Property="MinHeight" Value="28"/>
+            <Setter Property="Padding" Value="10,0"/>
+        </Style>
+        <Style Selector="ComboBox.stroke-width /template/ ScrollViewer">
+            <Setter Property="VerticalScrollBarVisibility" Value="Visible"/>
+        </Style>
+    </Window.Styles>
     <Grid Background="{DynamicResource ShareX.Brush.Background.Main}">
-        <Grid Margin="16" RowDefinitions="Auto,*,Auto" RowSpacing="12">
+        <Grid Margin="16" RowDefinitions="Auto,*,Auto,Auto" RowSpacing="12">
             <Border Classes="tool-panel">
                 <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
                     <TextBlock Classes="section-heading" Text="{x:Static loc:Strings.VideoThumbnailerWindow_Video}"/>
@@ -38,7 +49,7 @@
                             </Style>
                         </Border.Styles>
                         <Grid>
-                            <local:WindowsMediaPlayer x:Name="Player" IsVisible="{Binding HasVideo}"
+                            <local:WindowsMediaPlayer x:Name="Player" IsVisible="{Binding ShowVideo}"
                                                       HorizontalAlignment="Center" VerticalAlignment="Center"/>
                             <StackPanel IsVisible="{Binding !HasVideo}" Spacing="12"
                                         HorizontalAlignment="Center" VerticalAlignment="Center" IsHitTestVisible="False">
@@ -46,6 +57,11 @@
                                                         FontSize="36" HorizontalAlignment="Center"/>
                                 <TextBlock Text="{x:Static loc:Strings.VideoTrimmer_ChooseVideo}" FontWeight="Normal"/>
                             </StackPanel>
+                            <Image Source="{Binding AnnotationFrame}" IsVisible="{Binding IsAnnotating}"
+                                   Stretch="Uniform" HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
+                                   IsHitTestVisible="False"/>
+                            <local:VideoAnnotationOverlay x:Name="AnnotationLayer" IsVisible="{Binding IsAnnotating}"
+                                                          IsHitTestVisible="{Binding CanEdit}"/>
                         </Grid>
                     </Border>
 
@@ -77,13 +93,14 @@
                             </StackPanel>
                         </StackPanel>
                     </Grid>
-                    <TextBlock Grid.Row="5" Text="{Binding StatusText}" IsVisible="{Binding HasStatus}"
-                               FontWeight="Normal" TextWrapping="Wrap"/>
 
-                    <local:VideoTrimmerTimeline Grid.Row="2" Height="72" IsEnabled="{Binding CanEdit}"
+                    <local:VideoTrimmerTimeline Grid.Row="2" Height="84" IsEnabled="{Binding CanEdit}"
                                                Accent="{DynamicResource ShareX.Brush.Accent}"
                                                TrackBackground="{DynamicResource ShareX.Brush.Control.Background}"
                                                AutomationProperties.Name="{x:Static loc:Strings.VideoTrimmer_Timeline}"/>
+
+                    <TextBlock Grid.Row="5" Text="{Binding StatusText}" IsVisible="{Binding HasStatus}"
+                               FontWeight="Normal" TextWrapping="Wrap"/>
 
                     <ProgressBar Grid.Row="3" Height="4" IsVisible="{Binding IsWorking}"
                                  IsIndeterminate="{Binding IsLoading}" Value="{Binding Progress}"/>
@@ -126,6 +143,124 @@
             </Border>
 
             <Border Grid.Row="2" Classes="tool-panel">
+                <Grid RowDefinitions="Auto,Auto" RowSpacing="8">
+                    <Grid ColumnDefinitions="Auto,Auto,Auto,Auto,*,Auto" ColumnSpacing="12">
+                        <TextBlock Classes="section-heading" Text="{x:Static loc:Strings.VideoTrimmer_Annotations}" VerticalAlignment="Center"/>
+                        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
+                            <RadioButton GroupName="AnnotationTool" IsChecked="{Binding IsSelectTool, Mode=TwoWay}"
+                                         ToolTip.Tip="{x:Static loc:Strings.VideoTrimmer_AnnotationSelectHint}"
+                                         VerticalAlignment="Center">
+                                <TextBlock Text="{x:Static loc:Strings.VideoTrimmer_AnnotationSelect}" FontWeight="Normal"/>
+                            </RadioButton>
+                            <RadioButton GroupName="AnnotationTool" IsChecked="{Binding IsTextTool, Mode=TwoWay}"
+                                         ToolTip.Tip="{x:Static loc:Strings.VideoTrimmer_AnnotationTextHint}"
+                                         VerticalAlignment="Center">
+                                <TextBlock Text="{x:Static loc:Strings.VideoTrimmer_AnnotationText}" FontWeight="Normal"/>
+                            </RadioButton>
+                            <RadioButton GroupName="AnnotationTool" IsChecked="{Binding IsRectangleTool, Mode=TwoWay}"
+                                         ToolTip.Tip="{x:Static loc:Strings.VideoTrimmer_AnnotationBoxHint}"
+                                         VerticalAlignment="Center">
+                                <TextBlock Text="{x:Static loc:Strings.VideoTrimmer_AnnotationBox}" FontWeight="Normal"/>
+                            </RadioButton>
+                        </StackPanel>
+                        <TextBlock Grid.Column="2" Text="{Binding AnnotationRangeText}" VerticalAlignment="Center"
+                                   FontWeight="Normal" Foreground="{DynamicResource ShareX.Brush.Text}"/>
+                        <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="4">
+                            <Button Command="{Binding SetAnnotationStartCommand}" IsEnabled="{Binding HasSelectedAnnotation}"
+                                    Width="40" ToolTip.Tip="{x:Static loc:Strings.VideoTrimmer_AnnotationStartAtPlayhead}"
+                                    AutomationProperties.Name="{x:Static loc:Strings.VideoTrimmer_AnnotationStartAtPlayhead}">
+                                <controls:IconPresenter Icon="{x:Static icons:AppIcons.ArrowLeftToLine}"/>
+                            </Button>
+                            <Button Command="{Binding SetAnnotationEndCommand}" IsEnabled="{Binding HasSelectedAnnotation}"
+                                    Width="40" ToolTip.Tip="{x:Static loc:Strings.VideoTrimmer_AnnotationEndAtPlayhead}"
+                                    AutomationProperties.Name="{x:Static loc:Strings.VideoTrimmer_AnnotationEndAtPlayhead}">
+                                <controls:IconPresenter Icon="{x:Static icons:AppIcons.ArrowRightToLine}"/>
+                            </Button>
+                        </StackPanel>
+                        <StackPanel Grid.Column="5" Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
+                            <Button Command="{Binding DeleteAnnotationCommand}" IsEnabled="{Binding HasSelectedAnnotation}"
+                                    ToolTip.Tip="{x:Static loc:Strings.VideoTrimmer_AnnotationDeleteHint}">
+                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                    <controls:IconPresenter Icon="{x:Static icons:AppIcons.Close}"/>
+                                    <TextBlock Text="{x:Static loc:Strings.VideoTrimmer_AnnotationDelete}"/>
+                                </StackPanel>
+                            </Button>
+                            <Button Command="{Binding ClearAnnotationsCommand}" IsEnabled="{Binding HasAnnotations}"
+                                    ToolTip.Tip="{x:Static loc:Strings.VideoTrimmer_AnnotationClearAllHint}">
+                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                    <controls:IconPresenter Icon="{x:Static icons:AppIcons.Reset}"/>
+                                    <TextBlock Text="{x:Static loc:Strings.VideoTrimmer_AnnotationClearAll}"/>
+                                </StackPanel>
+                            </Button>
+                        </StackPanel>
+                    </Grid>
+
+                    <Grid Grid.Row="1" Height="40">
+                        <TextBlock Text="{x:Static loc:Strings.VideoTrimmer_AnnotationStyleHint}"
+                                   VerticalAlignment="Center" FontWeight="Normal" Opacity="0.6"
+                                   Foreground="{DynamicResource ShareX.Brush.Text}"
+                                   IsVisible="{Binding !HasSelectedAnnotation}"/>
+                        <StackPanel Orientation="Horizontal" Spacing="14" VerticalAlignment="Center"
+                                    IsVisible="{Binding HasSelectedAnnotation}">
+                            <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center"
+                                        IsVisible="{Binding SelectedAnnotationIsText}">
+                                <TextBlock Classes="row-label" Text="{x:Static loc:Strings.VideoTrimmer_AnnotationContent}" VerticalAlignment="Center"/>
+                                <TextBox Text="{Binding SelectedAnnotationText, Mode=TwoWay}" Width="200"
+                                         ToolTip.Tip="{x:Static loc:Strings.VideoTrimmer_AnnotationContentHint}"
+                                         AutomationProperties.Name="{x:Static loc:Strings.VideoTrimmer_AnnotationContent}"/>
+                            </StackPanel>
+                            <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center"
+                                        IsVisible="{Binding SelectedAnnotationIsText}">
+                                <TextBlock Classes="row-label" Text="{x:Static loc:Strings.VideoTrimmer_AnnotationSize}" VerticalAlignment="Center"/>
+                                <TextBox Text="{Binding SelectedAnnotationFontSizeText, Mode=TwoWay}" Width="70"
+                                         TextAlignment="Center" ToolTip.Tip="{x:Static loc:Strings.VideoTrimmer_AnnotationSizeHint}"
+                                         AutomationProperties.Name="{x:Static loc:Strings.VideoTrimmer_AnnotationSize}"/>
+                            </StackPanel>
+                            <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center"
+                                        IsVisible="{Binding !SelectedAnnotationIsText}">
+                                <TextBlock Classes="row-label" Text="{x:Static loc:Strings.VideoTrimmer_AnnotationWidth}" VerticalAlignment="Center"/>
+                                <ComboBox Classes="stroke-width" Width="70"
+                                          ItemsSource="{Binding StrokeWidthOptions}"
+                                          SelectedItem="{Binding SelectedAnnotationStrokeWidthOption, Mode=TwoWay}"
+                                          MaxDropDownHeight="144"
+                                          ToolTip.Tip="{x:Static loc:Strings.VideoTrimmer_AnnotationWidthHint}"
+                                          AutomationProperties.Name="{x:Static loc:Strings.VideoTrimmer_AnnotationWidth}"/>
+                            </StackPanel>
+                            <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                                <TextBlock Classes="row-label" Text="{x:Static loc:Strings.VideoTrimmer_AnnotationColor}" VerticalAlignment="Center"/>
+                                <ComboBox ItemsSource="{Binding AnnotationPalette}"
+                                          SelectedItem="{Binding SelectedPaletteColor, Mode=TwoWay}" Width="132"
+                                          ToolTip.Tip="{x:Static loc:Strings.VideoTrimmer_AnnotationColorHint}"
+                                          AutomationProperties.Name="{x:Static loc:Strings.VideoTrimmer_AnnotationColor}">
+                                    <ComboBox.ItemTemplate>
+                                        <DataTemplate x:DataType="local:AnnotationPaletteColor">
+                                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                                <Border Width="16" Height="16" CornerRadius="3" Background="{Binding Brush}"
+                                                        BorderThickness="1" BorderBrush="#66000000"/>
+                                                <TextBlock Text="{Binding Hex}" VerticalAlignment="Center"/>
+                                            </StackPanel>
+                                        </DataTemplate>
+                                    </ComboBox.ItemTemplate>
+                                </ComboBox>
+                            </StackPanel>
+                            <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                                <TextBlock Classes="row-label" Text="{x:Static loc:Strings.VideoTrimmer_AnnotationFill}" VerticalAlignment="Center"/>
+                                <ComboBox ItemsSource="{Binding FillOptions}"
+                                          SelectedItem="{Binding SelectedFillOption, Mode=TwoWay}" Width="96"
+                                          ToolTip.Tip="{x:Static loc:Strings.VideoTrimmer_AnnotationFillHint}">
+                                    <ComboBox.ItemTemplate>
+                                        <DataTemplate x:DataType="local:AnnotationFillOption">
+                                            <TextBlock Text="{Binding Name}"/>
+                                        </DataTemplate>
+                                    </ComboBox.ItemTemplate>
+                                </ComboBox>
+                            </StackPanel>
+                        </StackPanel>
+                    </Grid>
+                </Grid>
+            </Border>
+
+            <Border Grid.Row="3" Classes="tool-panel">
                 <Grid ColumnDefinitions="Auto,Auto,Auto,*" ColumnSpacing="16">
                     <TextBlock Classes="row-label" Text="{x:Static loc:Strings.VideoTrimmer_TrimMode}"/>
                     <RadioButton Grid.Column="1" GroupName="TrimMode" IsChecked="{Binding Lossless, Mode=TwoWay}"
@@ -140,6 +275,22 @@
                     </RadioButton>
 
                     <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
+                        <Button Command="{Binding CopyToClipboardCommand}" IsEnabled="{Binding CanCopy}"
+                                ToolTip.Tip="{x:Static loc:Strings.VideoTrimmer_CopyToClipboard}"
+                                AutomationProperties.Name="{x:Static loc:Strings.VideoTrimmer_CopyToClipboard}">
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <controls:IconPresenter Icon="{x:Static icons:AppIcons.Clipboard}"/>
+                                <TextBlock Text="{x:Static loc:Strings.VideoTrimmer_CopyToClipboard}"/>
+                            </StackPanel>
+                        </Button>
+                        <Button Command="{Binding ExportGifCommand}" IsEnabled="{Binding CanExportGif}"
+                                ToolTip.Tip="{x:Static loc:Strings.VideoTrimmer_ExportGif}"
+                                AutomationProperties.Name="{x:Static loc:Strings.VideoTrimmer_ExportGif}">
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <controls:IconPresenter Icon="{x:Static icons:AppIcons.Film}"/>
+                                <TextBlock Text="{x:Static loc:Strings.VideoTrimmer_ExportGif}"/>
+                            </StackPanel>
+                        </Button>
                         <Button Command="{Binding PrimaryActionCommand}" IsEnabled="{Binding CanUsePrimaryAction}">
                             <StackPanel Orientation="Horizontal" Spacing="8">
                                 <controls:IconPresenter Icon="{x:Static icons:AppIcons.Scissors}"

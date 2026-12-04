@@ -1,4 +1,4 @@
-﻿#region License Information (GPL v3)
+#region License Information (GPL v3)
 
 /*
     ShareX - A program that allows you to take screenshots and share any file type
@@ -24,6 +24,7 @@
 #endregion License Information (GPL v3)
 
 using ShareX.HelpersLib;
+using System.Threading.Tasks;
 
 namespace ShareX
 {
@@ -31,25 +32,22 @@ namespace ShareX
     {
         public UpdateChannel UpdateChannel { get; set; }
 
-        public override GitHubUpdateChecker CreateUpdateChecker()
+        /// <summary>
+        /// This is a second development build, so it never queries the upstream releases. Every caller gets a
+        /// checker that reports "up to date" without touching the network.
+        /// </summary>
+        public override GitHubUpdateChecker CreateUpdateChecker() => new DisabledUpdateChecker();
+
+        private sealed class DisabledUpdateChecker : GitHubUpdateChecker
         {
-            if (UpdateChannel == UpdateChannel.Dev)
+            public DisabledUpdateChecker() : base("ShareX", "ShareX")
             {
-                return new GitHubUpdateChecker("ShareX", "DevBuilds")
-                {
-                    IsDev = true,
-                    IsPortable = StartupOptions.Portable,
-                    IgnoreRevision = true
-                };
             }
-            else
+
+            public override Task CheckUpdateAsync()
             {
-                return new GitHubUpdateChecker("ShareX", "ShareX")
-                {
-                    IsPortable = StartupOptions.Portable,
-                    IncludePreRelease = UpdateChannel == UpdateChannel.PreRelease,
-                    IgnoreRevision = true
-                };
+                Status = UpdateStatus.UpToDate;
+                return Task.CompletedTask;
             }
         }
     }

@@ -120,10 +120,20 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
     public MainWindow() : this(MainWindowIntegration.TrayIconService)
     {
+        // Compile and start the UI Automation helper early so the first capture already has element picking.
+        _ = System.Threading.Tasks.Task.Run(ShareX.ScreenCaptureLib.UiaBridgeClient.Warmup);
+
     }
 
     internal MainWindow(ITrayIconService trayIconService)
     {
+        // Compile and start the UI Automation helper early so the first capture already has element picking.
+        _ = System.Threading.Tasks.Task.Run(ShareX.ScreenCaptureLib.UiaBridgeClient.Warmup);
+
+        // Region capture toolbar actions that need this layer (pinning lives in ShareX.Tools).
+        ShareX.ScreenCaptureLib.RegionCaptureHostActions.PinToScreen =
+            (image, location) => TaskHelpers.PinToScreen(image, location);
+
         _trayIconService = trayIconService;
         _navigationMenuBuilder = new MainMenuBuilder();
         _trayMenuBuilder = new MainMenuBuilder(trayMenu: true);

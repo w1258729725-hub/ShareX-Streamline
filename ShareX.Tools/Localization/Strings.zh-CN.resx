@@ -1480,7 +1480,31 @@
   <data name="MouseHighlighter_RecordingHelp" xml:space="preserve">
     <value>要突出显示录制中的点击，请在任务设置 → 捕获 → 屏幕录像机中启用鼠标突出显示选项。</value>
   </data>
-  <data name="MouseHighlighter_ReleaseCrosshairs" xml:space="preserve">
+    <data name="RecordingInputOverlay_Settings" xml:space="preserve">
+    <value>输入提示样式</value>
+  </data>
+  <data name="RecordingInputOverlay_FontSize" xml:space="preserve">
+    <value>字体大小（像素）</value>
+  </data>
+  <data name="RecordingInputOverlay_HoldDuration" xml:space="preserve">
+    <value>松开后停留时长（毫秒）</value>
+  </data>
+  <data name="RecordingInputOverlay_MaxChips" xml:space="preserve">
+    <value>最多显示数量</value>
+  </data>
+  <data name="RecordingInputOverlay_BackgroundColor" xml:space="preserve">
+    <value>背景颜色</value>
+  </data>
+  <data name="RecordingInputOverlay_TextColor" xml:space="preserve">
+    <value>文字颜色</value>
+  </data>
+  <data name="RecordingInputOverlay_HighlightColor" xml:space="preserve">
+    <value>按下高亮颜色</value>
+  </data>
+  <data name="RecordingInputOverlay_Help" xml:space="preserve">
+    <value>字号按 96 DPI 像素计算，会跟随显示器 DPI 缩放。</value>
+  </data>
+<data name="MouseHighlighter_ReleaseCrosshairs" xml:space="preserve">
     <value>释放辅助按钮时显示十字准线</value>
   </data>
   <data name="MouseHighlighter_Ripple" xml:space="preserve">
@@ -1843,11 +1867,17 @@
   <data name="PinToScreenWindow_Options" xml:space="preserve">
     <value>选项</value>
   </data>
+  <data name="PinToScreenWindow_Pin_image" xml:space="preserve">
+    <value>贴图到屏幕</value>
+  </data>
   <data name="PinToScreenWindow_Pinned_image" xml:space="preserve">
     <value>已固定图像</value>
   </data>
   <data name="PinToScreenWindow_Reset_scale_and_opacity" xml:space="preserve">
     <value>重置缩放和不透明度</value>
+  </data>
+  <data name="PinToScreenWindow_Save_image" xml:space="preserve">
+    <value>保存图片…</value>
   </data>
   <data name="QRCodeViewModel_Content_too_large" xml:space="preserve">
     <value>内容对于 QR 码而言过大。</value>
@@ -2284,6 +2314,87 @@
   <data name="VideoTrimmer_AllFiles" xml:space="preserve">
     <value>所有文件 (*.*)</value>
   </data>
+  <data name="VideoTrimmer_AnnotationBox" xml:space="preserve">
+    <value>方框</value>
+  </data>
+  <data name="VideoTrimmer_AnnotationBoxHint" xml:space="preserve">
+    <value>绘制方框：先选中此项，然后在画面上拖动</value>
+  </data>
+  <data name="VideoTrimmer_AnnotationClearAll" xml:space="preserve">
+    <value>全部清除</value>
+  </data>
+  <data name="VideoTrimmer_AnnotationClearAllHint" xml:space="preserve">
+    <value>移除此项目中的所有标注</value>
+  </data>
+  <data name="VideoTrimmer_AnnotationColor" xml:space="preserve">
+    <value>颜色</value>
+  </data>
+  <data name="VideoTrimmer_AnnotationColorHint" xml:space="preserve">
+    <value>方框的描边颜色，文字的文字颜色</value>
+  </data>
+  <data name="VideoTrimmer_AnnotationContent" xml:space="preserve">
+    <value>内容</value>
+  </data>
+  <data name="VideoTrimmer_AnnotationContentHint" xml:space="preserve">
+    <value>渲染到视频上的文字</value>
+  </data>
+  <data name="VideoTrimmer_AnnotationDelete" xml:space="preserve">
+    <value>删除</value>
+  </data>
+  <data name="VideoTrimmer_AnnotationDeleteHint" xml:space="preserve">
+    <value>删除选中的标注（Delete 键）</value>
+  </data>
+  <data name="VideoTrimmer_AnnotationEndAtPlayhead" xml:space="preserve">
+    <value>标注结束于播放头位置</value>
+  </data>
+  <data name="VideoTrimmer_AnnotationFill" xml:space="preserve">
+    <value>填充</value>
+  </data>
+  <data name="VideoTrimmer_AnnotationFillColor" xml:space="preserve">
+    <value>颜色</value>
+  </data>
+  <data name="VideoTrimmer_AnnotationFillDefault" xml:space="preserve">
+    <value>默认</value>
+  </data>
+  <data name="VideoTrimmer_AnnotationFillHint" xml:space="preserve">
+    <value>遮罩不透明度；选择“无”将完全移除遮罩</value>
+  </data>
+  <data name="VideoTrimmer_AnnotationFillNone" xml:space="preserve">
+    <value>无</value>
+  </data>
+  <data name="VideoTrimmer_AnnotationSelect" xml:space="preserve">
+    <value>选择</value>
+  </data>
+  <data name="VideoTrimmer_AnnotationSelectHint" xml:space="preserve">
+    <value>选择并移动已有的标注</value>
+  </data>
+  <data name="VideoTrimmer_AnnotationSize" xml:space="preserve">
+    <value>大小</value>
+  </data>
+  <data name="VideoTrimmer_AnnotationSizeHint" xml:space="preserve">
+    <value>文字大小（以视频像素为单位）</value>
+  </data>
+  <data name="VideoTrimmer_AnnotationStartAtPlayhead" xml:space="preserve">
+    <value>标注开始于播放头位置</value>
+  </data>
+  <data name="VideoTrimmer_AnnotationStyleHint" xml:space="preserve">
+    <value>在画面上选中文字或方框，即可在此处编辑其样式。</value>
+  </data>
+  <data name="VideoTrimmer_AnnotationText" xml:space="preserve">
+    <value>文字</value>
+  </data>
+  <data name="VideoTrimmer_AnnotationTextHint" xml:space="preserve">
+    <value>添加文字标注：先选中此项，然后点击画面</value>
+  </data>
+  <data name="VideoTrimmer_AnnotationWidth" xml:space="preserve">
+    <value>粗细</value>
+  </data>
+  <data name="VideoTrimmer_AnnotationWidthHint" xml:space="preserve">
+    <value>边框粗细（以视频像素为单位）</value>
+  </data>
+  <data name="VideoTrimmer_Annotations" xml:space="preserve">
+    <value>标注</value>
+  </data>
   <data name="VideoTrimmer_Cancel" xml:space="preserve">
     <value>取消</value>
   </data>
@@ -2293,8 +2404,17 @@
   <data name="VideoTrimmer_ChooseVideo" xml:space="preserve">
     <value>打开或拖放视频以开始</value>
   </data>
+  <data name="VideoTrimmer_CopiedToClipboard" xml:space="preserve">
+    <value>已复制到剪贴板，可在聊天窗口按 Ctrl+V 粘贴</value>
+  </data>
   <data name="VideoTrimmer_CopyHint" xml:space="preserve">
     <value>无需重新编码即可复制原始流。剪切点可能会移动到附近的关键帧。</value>
+  </data>
+  <data name="VideoTrimmer_CopyToClipboard" xml:space="preserve">
+    <value>复制到剪贴板</value>
+  </data>
+  <data name="VideoTrimmer_CopyToClipboardFailed" xml:space="preserve">
+    <value>无法将文件复制到剪贴板。</value>
   </data>
   <data name="VideoTrimmer_Duration" xml:space="preserve">
     <value>时长：</value>
@@ -2308,8 +2428,14 @@
   <data name="VideoTrimmer_Export" xml:space="preserve">
     <value>保存剪辑后的视频…</value>
   </data>
+  <data name="VideoTrimmer_ExportGif" xml:space="preserve">
+    <value>导出为 GIF</value>
+  </data>
   <data name="VideoTrimmer_Exporting" xml:space="preserve">
     <value>正在保存剪辑后的视频…</value>
+  </data>
+  <data name="VideoTrimmer_GifCopied" xml:space="preserve">
+    <value>GIF 已保存到 {0} 并复制到剪贴板。</value>
   </data>
   <data name="VideoTrimmer_InvalidVideo" xml:space="preserve">
     <value>请选择时长已知且有限的视频。</value>

@@ -142,17 +142,11 @@ public sealed class ApplicationSettingsViewModel : INotifyPropertyChanged, IDisp
     public bool IsProxyPage => IsPage("proxy");
     public bool IsAdvancedPage => IsPage("advanced");
 
-    public bool UpdatesVisible
-    {
-        get
-        {
-#if STEAM || MicrosoftStore
-            return false;
-#else
-            return !SystemOptions.DisableUpdateCheck;
-#endif
-        }
-    }
+    /// <summary>
+    /// This fork tracks no upstream releases, so the whole updates card (auto check, update channel and the dev
+    /// build button) stays hidden.
+    /// </summary>
+    public bool UpdatesVisible => false;
 
     public bool WindowsIntegrationVisible
     {

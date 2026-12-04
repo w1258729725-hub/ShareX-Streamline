@@ -46,6 +46,12 @@ public static class RegionCaptureIntegration
     /// <summary>Screen rectangles of the last captured regions. Holds more than one item after a multi region capture.</summary>
     public static IReadOnlyList<Rectangle> LastRegionRectangles { get; private set; } = [];
 
+    /// <summary>
+    /// The overlay that is currently open, so a host such as the screen recorder bar can read the live
+    /// selection and commit or cancel it.
+    /// </summary>
+    public static RegionCaptureWindow? ActiveWindow { get; private set; }
+
     internal static void SetLastRegion(Rectangle bounds, IReadOnlyList<Rectangle> regions)
     {
         LastRegionRectangle = bounds;
@@ -78,6 +84,7 @@ public static class RegionCaptureIntegration
             {
                 ImageEditorIntegration.Initialize();
                 window = new RegionCaptureWindow(request);
+                ActiveWindow = window;
                 completion.TrySetResult(await window.CaptureAsync());
             }
             catch (Exception ex)
@@ -89,6 +96,13 @@ public static class RegionCaptureIntegration
                 }
 
                 completion.TrySetException(ex);
+            }
+            finally
+            {
+                if (ReferenceEquals(ActiveWindow, window))
+                {
+                    ActiveWindow = null;
+                }
             }
         });
 

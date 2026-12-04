@@ -33,6 +33,14 @@ namespace ShareX.ScreenRecordingLib.Encoding;
 
 internal sealed unsafe class MediaFoundationWriter : IDisposable
 {
+    // Hardware H.264 encoders reject very small frames (NVENC needs at least 145x49, most drivers
+    // need even dimensions). Windows then silently falls back to the "Microsoft AVC DX12 Encoder HMFT",
+    // which fails every WriteSample with MF_E_UNEXPECTED. Keep a safe minimum and scale the capture up.
+    private const int MinimumEncoderWidth = 192;
+    private const int MinimumEncoderHeight = 108;
+    private const int MaximumFrameSide = 4096;
+    private const int MaximumFramePixels = 4096 * 2304;
+
     private IMFSinkWriter writer = null!;
     private IMFDXGIDeviceManager deviceManager = null!;
     private int videoStream, audioStream;
@@ -43,10 +51,10 @@ internal sealed unsafe class MediaFoundationWriter : IDisposable
     public int Height { get; }
 
     /// <summary>H.264 when the capture fits its limits. Otherwise HEVC at full size, or H.264 downscaled to fit
-    /// when Windows has no HEVC encoder that accepts the size.</summary>
+    /// when Windows has no HEVC encoder that accepts the size. Tiny captures are scaled up to the encoder minimum.</summary>
     public static MediaFoundationWriter Create(GraphicsDevice graphics, RecordingOptions options, int width, int height)
     {
-        (int h264Width, int h264Height) = FitSize(width, height, 4096, 4096 * 2304); // H.264 Level 5.2 and common hardware limits
+        (int h264Width, int h264Height) = FitSize(width, height, MaximumFrameSide, MaximumFramePixels); // H.264 Level 5.2 and common hardware limits
         if (h264Width != width || h264Height != height)
         {
             (int hevcWidth, int hevcHeight) = FitSize(width, height, 8192, 8192 * 4352); // HEVC Level 6.2 and common hardware limits
@@ -56,7 +64,29 @@ internal sealed unsafe class MediaFoundationWriter : IDisposable
                 // No usable HEVC encoder for this size. Fall back to downscaled H.264 below.
             }
         }
+        (h264Width, h264Height) = EnsureMinimumEncoderSize(h264Width, h264Height);
         return new(graphics, options, h264Width, h264Height, VideoFormatGuids.H264);
+    }
+
+    /// <summary>Scale a tiny capture up, preserving its aspect ratio, so a hardware encoder accepts it.</summary>
+    private static (int Width, int Height) EnsureMinimumEncoderSize(int width, int height)
+    {
+        if (width >= MinimumEncoderWidth && height >= MinimumEncoderHeight)
+        {
+            return (width, height);
+        }
+
+        double scale = Math.Max((double)MinimumEncoderWidth / width, (double)MinimumEncoderHeight / height);
+        long scaledWidth = (long)Math.Ceiling(width * scale);
+        long scaledHeight = (long)Math.Ceiling(height * scale);
+
+        if (scaledWidth > MaximumFrameSide || scaledHeight > MaximumFrameSide || scaledWidth * scaledHeight > MaximumFramePixels)
+        {
+            throw new NotSupportedException(
+                $"The recording area {width} x {height} has an aspect ratio that the video encoder cannot scale to its minimum frame size. Select a recording area with less extreme proportions.");
+        }
+
+        return ((int)((scaledWidth + 1) & ~1), (int)((scaledHeight + 1) & ~1));
     }
 
     private MediaFoundationWriter(GraphicsDevice graphics, RecordingOptions options, int width, int height, Guid codec)
@@ -83,8 +113,11 @@ internal sealed unsafe class MediaFoundationWriter : IDisposable
             writer.SetInputMediaType(videoStream, videoIn, null!);
             if (options.HasAudio) AddAudio(options.AudioBitrate);
             Encoder = InspectVideoEncoder();
-            if (options.RequireHardwareEncoder && (!Encoder.IsHardwareAccelerated || !Encoder.IsD3D11Aware))
-                throw new NotSupportedException($"Windows selected '{Encoder.Name}', which does not provide D3D11 hardware video encoding on this GPU. Disable RequireHardwareEncoder to allow Windows software encoding.");
+            // Windows can silently fall back to its software encoders when no hardware encoder accepts the
+            // frame. The DX12 fallback also reports hardware acceleration, so reject it by name explicitly.
+            bool softwareFallback = Encoder.Name.StartsWith("Microsoft", StringComparison.OrdinalIgnoreCase);
+            if (options.RequireHardwareEncoder && (softwareFallback || !Encoder.IsHardwareAccelerated || !Encoder.IsD3D11Aware))
+                throw new NotSupportedException($"Windows selected '{Encoder.Name}', which is not a usable hardware video encoder for a {width} x {height} recording. Select a larger recording area, or disable RequireHardwareEncoder to allow Windows software encoding.");
             writer.BeginWriting();
             started = true;
         }
@@ -205,7 +238,18 @@ internal sealed unsafe class MediaFoundationWriter : IDisposable
         sample.SampleTime = timestamp;
         sample.SampleDuration = duration;
         if (discontinuity) sample.Set(SampleAttributeKeys.Discontinuity, 1u).CheckError();
-        writer.WriteSample(videoStream, sample);
+
+        try
+        {
+            writer.WriteSample(videoStream, sample);
+        }
+        catch (SharpGenException ex)
+        {
+            throw new InvalidOperationException(
+                $"The video encoder '{Encoder.Name}' failed while writing a {Width} x {Height} frame ({ex.Message}). " +
+                "This usually means the recording area is too small for this encoder or the GPU encoder stopped responding. " +
+                "Select a larger recording area, or disable 'Require hardware encoder'.", ex);
+        }
     }
 
     public void WriteAudio(ReadOnlySpan<short> pcm, long frameOffset)

@@ -1222,8 +1222,23 @@ public class EditorInputController
         _currentShape = cropOverlay;
     }
 
+
+    private static void CropLog(string message)
+    {
+        try
+        {
+            System.IO.File.AppendAllText(
+                System.IO.Path.Combine(System.IO.Path.GetTempPath(), "sharex-crop.log"),
+                DateTime.Now.ToString("HH:mm:ss.fff") + " " + message + Environment.NewLine);
+        }
+        catch
+        {
+            // diagnostics only
+        }
+    }
     private void ShowCropHandles(Canvas overlay, Rect cropRect)
     {
+        CropLog("[CROP] show handles rect=" + cropRect + " quick=" + IsQuickCropEnabled);
         HideCropHandles(overlay);
         _cropAdorner.Attach(overlay);
         UpdateCropAdorners(overlay, cropRect);
@@ -1256,6 +1271,7 @@ public class EditorInputController
 
     private void HideCropChrome()
     {
+        CropLog("[CROP] hide chrome");
         var overlayCanvas = _view.FindControl<Canvas>("OverlayCanvas");
         if (overlayCanvas != null)
         {

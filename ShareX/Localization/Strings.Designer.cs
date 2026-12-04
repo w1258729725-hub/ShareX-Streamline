@@ -5760,5 +5760,8 @@ namespace ShareX.Localization {
         public static string StartScreen_ThankYou => ResourceManager.GetString("StartScreen_ThankYou", resourceCulture);
         public static string StartScreen_UseSystemSetting => ResourceManager.GetString("StartScreen_UseSystemSetting", resourceCulture);
         public static string StartScreen_Spacious => ResourceManager.GetString("StartScreen_Spacious", resourceCulture);
+        public static string ScreenRecorderBar_InputHints => ResourceManager.GetString("ScreenRecorderBar_InputHints", resourceCulture);
+        public static string TaskSettingsWindow_ShowInputHintsInRecording => ResourceManager.GetString("TaskSettingsWindow_ShowInputHintsInRecording", resourceCulture);
+        public static string TaskSettingsWindow_InputHintsOptions => ResourceManager.GetString("TaskSettingsWindow_InputHintsOptions", resourceCulture);
     }
 }

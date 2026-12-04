@@ -2142,7 +2142,10 @@
   <data name="ScreenRecorderBar_Cursor" xml:space="preserve">
     <value>光标</value>
   </data>
-  <data name="ScreenRecorderBar_LayoutPreview" xml:space="preserve">
+    <data name="ScreenRecorderBar_InputHints" xml:space="preserve">
+    <value>输入提示</value>
+  </data>
+<data name="ScreenRecorderBar_LayoutPreview" xml:space="preserve">
     <value>布局预览</value>
   </data>
   <data name="ScreenRecorderBar_Microphone" xml:space="preserve">
@@ -2594,7 +2597,13 @@
   <data name="TaskSettingsWindow_HighlightMouseWhileRecording" xml:space="preserve">
     <value>自动启动鼠标荧光笔</value>
   </data>
-  <data name="TaskSettingsWindow_IfClipboardContainsAFileURLDownloadAndUploadIt" xml:space="preserve">
+    <data name="TaskSettingsWindow_ShowInputHintsInRecording" xml:space="preserve">
+    <value>录制时显示键盘和鼠标输入提示</value>
+  </data>
+  <data name="TaskSettingsWindow_InputHintsOptions" xml:space="preserve">
+    <value>输入提示样式…</value>
+  </data>
+<data name="TaskSettingsWindow_IfClipboardContainsAFileURLDownloadAndUploadIt" xml:space="preserve">
     <value>剪贴板包含文件 URL 时，下载并上传该文件</value>
   </data>
   <data name="TaskSettingsWindow_IfClipboardContainsAFolderPathIndexAndUploadIt" xml:space="preserve">

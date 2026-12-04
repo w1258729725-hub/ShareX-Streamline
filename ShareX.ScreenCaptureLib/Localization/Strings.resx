@@ -440,6 +440,10 @@
     <value>Ellipse region</value>
     <comment>Region capture toolbar tool that selects an ellipse or circle shaped region.</comment>
   </data>
+  <data name="RegionCaptureWindow_CopyImage" xml:space="preserve">
+    <value>Copy image</value>
+    <comment>Region capture toolbar button that copies the selection to the clipboard and closes the capture.</comment>
+  </data>
   <data name="RegionCaptureWindow_FreehandRegion" xml:space="preserve">
     <value>Freehand region</value>
     <comment>Region capture toolbar tool that selects a region drawn freehand, like a lasso.</comment>
@@ -448,8 +452,16 @@
     <value>Drag to move the toolbar, double-click to reset its position</value>
     <comment>Tooltip of the grip handle at the left end of the region capture toolbar.</comment>
   </data>
+  <data name="RegionCaptureWindow_PinToScreen" xml:space="preserve">
+    <value>Pin to screen</value>
+    <comment>Region capture toolbar button that pins the selection to the screen and closes the capture.</comment>
+  </data>
   <data name="RegionCaptureWindow_RectangleRegionTab" xml:space="preserve">
     <value>Rectangle region (Tab)</value>
+  </data>
+  <data name="RegionCaptureWindow_SaveImage" xml:space="preserve">
+    <value>Save image</value>
+    <comment>Region capture toolbar button that saves the selection to a file and closes the capture.</comment>
   </data>
   <data name="Resume" xml:space="preserve">
     <value>Resume</value>

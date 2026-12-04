@@ -153,6 +153,22 @@ public static class ToolsIntegration
         PinToScreenManager.Pin(imageData, options, copyImage, location);
     }
 
+    /// <summary>
+    /// Opens a topmost pinned window with the image editor toolbar, so a capture can be annotated before it is
+    /// pinned, copied or saved. <paramref name="saveFolder"/> and <paramref name="saveFileName"/> point at the
+    /// configured screenshots folder, so saving writes there without asking for a path.
+    /// </summary>
+    public static void ShowPinnedEditorWindow(SkiaSharp.SKBitmap image,
+        ShareX.ImageEditor.Integration.ImageEditorOptions? editorOptions,
+        PinToScreenOptions? pinOptions = null,
+        System.Drawing.Point? location = null, bool topMost = true,
+        string? saveFolder = null, string? saveFileName = null)
+    {
+        AvaloniaBootstrapper.EnsureInitialized();
+        Dispatcher.UIThread.Post(() => new PinnedEditorWindow(image, editorOptions, pinOptions, location, topMost,
+            saveFolder, saveFileName).Show());
+    }
+
     public static void CloseAllPinnedImages()
     {
         AvaloniaBootstrapper.EnsureInitialized();
@@ -257,9 +273,9 @@ public static class ToolsIntegration
     }
 
     public static void ShowVideoTrimmerWindow(string ffmpegPath, string? inputFilePath = null,
-        Action? playNotificationSound = null, Func<string?>? resolveFFmpegPath = null)
+        Action? playNotificationSound = null, Func<string?>? resolveFFmpegPath = null, bool deleteSourceOnClose = false)
     {
-        Show(() => new VideoTrimmerWindow(ffmpegPath, inputFilePath, playNotificationSound, resolveFFmpegPath));
+        Show(() => new VideoTrimmerWindow(ffmpegPath, inputFilePath, playNotificationSound, resolveFFmpegPath, deleteSourceOnClose));
     }
 
     public static void ShowVideoThumbnailerWindow(string ffmpegPath, VideoThumbnailOptions options,

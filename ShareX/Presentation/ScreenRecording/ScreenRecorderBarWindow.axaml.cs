@@ -54,6 +54,7 @@ internal partial class ScreenRecorderBarWindow : Window
     private readonly bool _gif;
     private readonly bool _native;
     private readonly bool _evenSize;
+    private readonly bool _showRegionOutline;
     private readonly List<Source> _sources = [];
     private readonly Source? _cameraSource;
     private readonly TaskCompletionSource<bool> _completion = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -67,8 +68,110 @@ internal partial class ScreenRecorderBarWindow : Window
     public IntPtr CaptureWindow { get; }
     private TaskSettingsCapture Capture => _draft.Capture;
 
+    /// <summary>True once the bar is closed, so hosts stop driving it.</summary>
+    public bool IsClosed => _closed;
+
+    /// <summary>
+    /// Set while a region overlay is still open: Record asks the host to commit the live selection instead of
+    /// using <see cref="RecordingRegion"/>. Returning false keeps the bar open.
+    /// </summary>
+    public Func<bool>? ExternalRecordRequest { get; set; }
+
+    /// <summary>
+    /// Mirrors the live selection of a region overlay and keeps the bar at the best spot around it: below the
+    /// region when it fits, above it when the region sits at the bottom edge.
+    /// </summary>
+    public void UpdateRecordingRegion(DrawingRectangle region)
+    {
+        if (_closed || region == RecordingRegion)
+        {
+            return;
+        }
+
+        RecordingRegion = region;
+
+        if (IsVisible)
+        {
+            PositionNearRegion();
+        }
+    }
+
+    /// <summary>
+    /// Shows or hides the bar with the same fade and slide motion as the region capture toolbar. While a region
+    /// overlay is open it stays hidden until the user selects or starts drawing a region, then follows that region.
+    /// The window itself stays shown so the transition always plays; clicks fall through to the overlay while it
+    /// is faded out.
+    /// </summary>
+    public void SetBarVisible(bool visible)
+    {
+        if (_closed)
+        {
+            return;
+        }
+
+        if (visible)
+        {
+            BarRoot.Classes.Remove("hidden");
+            SetClickThrough(false);
+
+            Dispatcher.UIThread.Post(RecordingRegion.IsEmpty ? PositionAtScreenBottom : PositionNearRegion,
+                DispatcherPriority.Loaded);
+            return;
+        }
+
+        BarRoot.Classes.Add("hidden");
+        SetClickThrough(true);
+    }
+
+    /// <summary>
+    /// Lets clicks pass through to the region overlay while the bar is faded out. Hiding the window instead would
+    /// cut the transition short and make the bar pop back in on the next show.
+    /// </summary>
+    private void SetClickThrough(bool enabled)
+    {
+        IntPtr handle = TryGetPlatformHandle()?.Handle ?? IntPtr.Zero;
+
+        if (handle == IntPtr.Zero)
+        {
+            return;
+        }
+
+        WindowInfo info = new(handle);
+
+        if (enabled)
+        {
+            info.ExStyle |= WindowStyles.WS_EX_TRANSPARENT;
+        }
+        else
+        {
+            info.ExStyle &= ~WindowStyles.WS_EX_TRANSPARENT;
+        }
+    }
+
+    /// <summary>Keeps the bar above a full screen region overlay so it stays clickable.</summary>
+    public void BringToFront()
+    {
+        if (_closed)
+        {
+            return;
+        }
+
+        IntPtr handle = TryGetPlatformHandle()?.Handle ?? IntPtr.Zero;
+
+        if (handle != IntPtr.Zero)
+        {
+            NativeMethods.SetWindowPos(handle, NativeConstants.HWND_TOPMOST, 0, 0, 0, 0,
+                SetWindowPosFlags.SWP_NOMOVE | SetWindowPosFlags.SWP_NOSIZE | SetWindowPosFlags.SWP_NOACTIVATE);
+        }
+    }
+
     /// <param name="native">False for the FFmpeg recorder, which hides the audio, camera and bitrate settings it does not use.</param>
-    public ScreenRecorderBarWindow(TaskSettings settings, DrawingRectangle region, IntPtr window, bool gif, bool native, bool evenSize)
+    /// <param name="showRegionOutline">
+    /// False while a region overlay is open: the overlay already shows the selection, so the bar parks itself at
+    /// the bottom of the screen instead of drawing a second outline.
+    /// </param>
+    public ScreenRecorderBarWindow(TaskSettings settings, DrawingRectangle region, IntPtr window, bool gif, bool native,
+        bool evenSize, bool showRegionOutline = true)
     {
         InitializeComponent();
         RequestedThemeVariant = ThemeManager.GetCurrentTheme();
@@ -76,6 +179,7 @@ internal partial class ScreenRecorderBarWindow : Window
         _gif = gif;
         _native = native;
         _evenSize = evenSize;
+        _showRegionOutline = showRegionOutline;
         if (!native) Title = Strings.TaskSettingsWindow_ScreenRecorder;
         RecordingRegion = region;
         CaptureWindow = window;
@@ -126,8 +230,9 @@ internal partial class ScreenRecorderBarWindow : Window
                 WindowInfo info = new(handle);
                 info.ExStyle |= WindowStyles.WS_EX_TOOLWINDOW;
             }
-            ShowRegion();
-            Dispatcher.UIThread.Post(PositionNearRegion, DispatcherPriority.Loaded);
+            if (_showRegionOutline) ShowRegion();
+            Dispatcher.UIThread.Post(RecordingRegion.IsEmpty ? PositionAtScreenBottom : PositionNearRegion,
+                DispatcherPriority.Loaded);
         };
         PositionChanged += (_, _) => Dispatcher.UIThread.Post(ClampToScreen, DispatcherPriority.Loaded);
         Closed += (_, _) =>
@@ -139,9 +244,22 @@ internal partial class ScreenRecorderBarWindow : Window
         };
     }
 
-    public Task<bool> ShowSetupAsync()
+    public Task<bool> ShowSetupAsync(bool startHidden = false)
     {
+        if (startHidden)
+        {
+            // Apply the hidden state before the window opens, so the very first frame is already invisible and no
+            // fade-out plays when the record hotkey is pressed. The first selection then animates it in.
+            BarRoot.Classes.Add("hidden");
+        }
+
         Show();
+
+        if (startHidden)
+        {
+            SetClickThrough(true);
+        }
+
         return _completion.Task;
     }
 
@@ -152,6 +270,21 @@ internal partial class ScreenRecorderBarWindow : Window
         if (_closed) return;
         foreach (Source source in _sources) RefreshSource(source);
         if (!ValidateSources()) return;
+
+        if (ExternalRecordRequest != null)
+        {
+            // The region overlay is still open: the host commits its live selection and closes the overlay.
+            if (!ExternalRecordRequest())
+            {
+                DebugHelper.WriteLine("Screen recorder bar: no region selected yet, record request ignored.");
+                return;
+            }
+
+            _completion.TrySetResult(true);
+            Close();
+            return;
+        }
+
         if (CaptureWindow != IntPtr.Zero)
         {
             WindowInfo target = new(CaptureWindow);
@@ -213,6 +346,9 @@ internal partial class ScreenRecorderBarWindow : Window
         }
         inputs.Children.Add(ToggleControl(Strings.ScreenRecorderBar_Cursor, AppIcons.Pointer,
             Capture.ScreenRecordShowCursor, value => Capture.ScreenRecordShowCursor = value));
+        inputs.Children.Add(SplitControl(Strings.ScreenRecorderBar_InputHints, AppIcons.Keyboard,
+            Capture.ScreenRecordShowInputOverlay, value => Capture.ScreenRecordShowInputOverlay = value,
+            () => ShowPanel("inputHints", Strings.ScreenRecorderBar_InputHints, BuildInputOverlayPanel)));
         inputs.Children.Add(SplitControl(Strings.MouseHighlighter, AppIcons.PointerClick,
             Capture.ScreenRecordMouseHighlighter, value => Capture.ScreenRecordMouseHighlighter = value,
             () => ShowPanel("highlighter", Strings.MouseHighlighter, BuildHighlighterPanel)));
@@ -428,6 +564,12 @@ internal partial class ScreenRecorderBarWindow : Window
         HorizontalAlignment = HorizontalAlignment.Stretch
     };
 
+    private Control BuildInputOverlayPanel() => new RecordingInputOverlaySettingsControl(Capture.ScreenRecordInputOverlayOptions)
+    {
+        Margin = new Thickness(0, 8),
+        HorizontalAlignment = HorizontalAlignment.Stretch
+    };
+
     private Control BuildOptionsPanel()
     {
         StackPanel recording = new() { Spacing = 10, Margin = new Thickness(0, 8) };
@@ -509,13 +651,31 @@ internal partial class ScreenRecorderBarWindow : Window
         int width = (int)Math.Ceiling(Bounds.Width * scaling);
         int height = (int)Math.Ceiling(Bounds.Height * scaling);
         int gap = (int)Math.Ceiling(8 * scaling);
-        int top = RecordingRegion.Top - height - gap;
-        // Regions at the screen's top edge keep the bar just inside that edge.
-        if (top < work.Y) top = Math.Max(RecordingRegion.Top, work.Y) + gap;
+
+        // Like the capture toolbar: below the region when it fits, above it when the region sits at the bottom.
+        int below = RecordingRegion.Bottom + gap;
+        int above = RecordingRegion.Top - height - gap;
+        int top = below + height <= work.Bottom ? below : Math.Max(work.Y, above);
+
         int left = Math.Max(RecordingRegion.Left, work.X);
         int right = Math.Min(RecordingRegion.Right, work.Right);
         if (right <= left) { left = work.X; right = work.Right; }
         Position = new PixelPoint(left + (right - left - width) / 2, top);
+        ClampToScreen();
+    }
+
+    /// <summary>Starting spot while no region exists yet; the bar moves next to the region once one is selected.</summary>
+    private void PositionAtScreenBottom()
+    {
+        if (_closed || !IsVisible) return;
+        var screen = Screens.Primary;
+        if (screen == null) return;
+        PixelRect work = screen.WorkingArea;
+        double scaling = screen.Scaling;
+        int width = (int)Math.Ceiling(Bounds.Width * scaling);
+        int height = (int)Math.Ceiling(Bounds.Height * scaling);
+        int gap = (int)Math.Ceiling(12 * scaling);
+        Position = new PixelPoint(work.X + (work.Width - width) / 2, Math.Max(work.Y, work.Bottom - height - gap));
         ClampToScreen();
     }
 

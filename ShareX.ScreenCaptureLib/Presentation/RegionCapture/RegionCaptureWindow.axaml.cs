@@ -42,6 +42,9 @@ using ShareX.ImageEditor.Presentation.Controls;
 using ShareX.ImageEditor.Presentation.ViewModels;
 using ShareX.ImageEditor.Presentation.Views;
 using SkiaSharp;
+using System.IO;
+using Avalonia.Platform.Storage;
+using DrawingBitmap = System.Drawing.Bitmap;
 using System;
 using System.Collections.Generic;
 using System.ComponentModel;
@@ -90,6 +93,16 @@ public partial class RegionCaptureWindow : Window
     // Regions already added in multi region mode. The region being drawn or edited is the overlay selection.
     private readonly List<CaptureRegion> _regions = [];
     private SimpleWindowInfo? _hoverCandidate;
+    private string _hoverLabel = string.Empty;
+    private System.Drawing.Rectangle _cdpRectangle;
+    private string _cdpLabel = string.Empty;
+    private IntPtr _cdpRoot;
+    private bool _cdpBusy;
+    private System.Drawing.Point _cdpQueryPoint;
+    private DateTime _cdpQueryTime;
+    private string _lastHoverLog = string.Empty;
+    // Per capture cache of "is this root a Chromium window", so hovering does not re-read the process list.
+    private readonly Dictionary<IntPtr, bool> _chromiumRootCache = [];
     private SimpleWindowInfo? _selectedCandidate;
     private RegionInteraction _interaction;
     private SelectionResizeNodeKind? _resizeNode;
@@ -114,6 +127,8 @@ public partial class RegionCaptureWindow : Window
     private Point _captureToolbarDragOffset;
     // Until the user interacts with the capture, the toolbar follows the pointer to whichever monitor it is on.
     private bool _captureToolbarFollowsPointer = true;
+    // Ctrl+H hides the toolbar for the rest of this capture.
+    private bool _toolbarHiddenByUser;
     private PixelRect _captureToolbarScreenBounds;
     private int _imageWidth;
     private int _imageHeight;
@@ -128,6 +143,9 @@ public partial class RegionCaptureWindow : Window
     private bool _annotationRightButtonPressed;
     private bool _workspaceOwnsScreenshot;
     private bool _closing;
+    // Set when a host (the screen recorder bar) owns completion: the overlay stays open after a selection.
+    private bool _hostControlled;
+    private bool _hostCommitRequested;
     private Exception? _startupException;
     private double _appliedPixelScaling;
 
@@ -148,6 +166,7 @@ public partial class RegionCaptureWindow : Window
     public RegionCaptureWindow(AvaloniaRegionCaptureRequest request) : this()
     {
         _request = request ?? throw new ArgumentNullException(nameof(request));
+        _hostControlled = request.HostControlledCompletion;
         _imageWidth = Math.Max(1, request.ScreenBounds.Width);
         _imageHeight = Math.Max(1, request.ScreenBounds.Height);
         if (request.RegionCaptureOptions.ActiveMonitorMode)
@@ -193,6 +212,13 @@ public partial class RegionCaptureWindow : Window
             _magnifierBitmap = null;
             _captureToolbar.LayoutUpdated -= OnCaptureToolbarLayoutUpdated;
             _editorWorkspace.DetachHostAnnotationToolbar(_annotationToolbar);
+
+            // The dwell timer keeps a UI thread reference to this window, so it has to be stopped here.
+            if (_uiaDwellTimer != null)
+            {
+                _uiaDwellTimer.Stop();
+                _uiaDwellTimer = null;
+            }
 
             if (_viewModel != null)
             {
@@ -245,7 +271,8 @@ public partial class RegionCaptureWindow : Window
 
         if (_keyboardInputEnabled && !_closing && e.Key == Key.H && e.KeyModifiers == KeyModifiers.Control)
         {
-            _captureToolbar.Classes.Set("hidden", !_captureToolbar.Classes.Contains("hidden"));
+            _toolbarHiddenByUser = !_toolbarHiddenByUser;
+            UpdateCaptureToolbarVisibility();
             e.Handled = true;
             return;
         }
@@ -392,9 +419,32 @@ public partial class RegionCaptureWindow : Window
             UseContinueWorkflow = false,
             AllowAutoExpandCanvas = false
         };
-        _viewModel.SetHostToolbarItems(_request.EnableAnnotations
-            ? RegionCaptureToolbar.CreateItems(_request.RegionCaptureOptions.ToolbarItems)
-            : []);
+        // Use the editor's own default item set so the capture toolbar matches the toolbar the user already
+        // knows from the image editor; the region specific host items are dropped.
+        IReadOnlyList<ToolbarCustomizationItemViewModel> toolbarItems = [];
+
+        if (_request.EnableAnnotations)
+        {
+            IReadOnlyList<ShareX.ImageEditor.Integration.ImageEditorToolbarItemOptions>? savedToolbarOptions =
+                _request.RegionCaptureOptions.ToolbarItems is { Count: > 0 } saved ? saved : null;
+
+            EditorTool[] editorTools =
+            [
+                EditorTool.Select, EditorTool.Rectangle, EditorTool.Ellipse, EditorTool.Line, EditorTool.Arrow,
+                EditorTool.Freehand, EditorTool.Text, EditorTool.Highlight, EditorTool.Blur, EditorTool.Pixelate
+            ];
+
+            toolbarItems = RegionCaptureToolbar.CreateItems(savedToolbarOptions)
+                .Where(item => item.IsVisible)
+                .Where(item => (item.Tool is { } tool && Array.IndexOf(editorTools, tool) >= 0) ||
+                    string.Equals(item.Id, RegionCaptureToolbar.CopyImageItemId, StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals(item.Id, RegionCaptureToolbar.SaveImageItemId, StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals(item.Id, RegionCaptureToolbar.PinToScreenItemId, StringComparison.OrdinalIgnoreCase))
+                .ToList();
+        }
+
+        DebugHelper.WriteLine("[TBORDER] " + string.Join(" | ", toolbarItems.Select(item => item.Id)));
+        _viewModel.SetHostToolbarItems(toolbarItems);
         _viewModel.PropertyChanged += OnViewModelPropertyChanged;
         _viewModel.ToolSelectionRequested += OnAnnotationToolSelected;
         _viewModel.HostToolbarItemRequested += OnHostToolbarItemRequested;
@@ -427,6 +477,8 @@ public partial class RegionCaptureWindow : Window
         _magnifierPanel.IsVisible = _magnifierView.IsVisible || _pointerInfoPanel.IsVisible;
         _regionToolButton.Classes.Set("active", true);
         _viewModel.SetHostToolbarToolsActive(false);
+        // Nothing is selected yet, so the toolbar starts hidden and appears with the first selection.
+        UpdateCaptureToolbarVisibility();
         Title = Localization.Strings.BaseRegionForm_InitializeComponent_Region_capture;
     }
 
@@ -621,22 +673,59 @@ public partial class RegionCaptureWindow : Window
         try
         {
             IntPtr ignoredHandle = TryGetPlatformHandle()?.Handle ?? IntPtr.Zero;
-            WindowsRectangleList windows = new WindowsRectangleList
-            {
-                IncludeChildWindows = _request.RegionCaptureOptions.DetectControls,
-                Timeout = 5000
-            };
+            bool includeChildWindows = _request.RegionCaptureOptions.DetectControls;
 
-            if (ignoredHandle != IntPtr.Zero)
+            _ = Task.Run(UiaBridgeClient.Warmup);
+            StartUiaDwellTimer();
+
+            // Reuse the list from a previous capture so hovering works the moment the overlay appears.
+            if (WindowRectangleCache.TryGet(TimeSpan.FromSeconds(20), includeChildWindows,
+                    out List<SimpleWindowInfo> cached))
             {
-                windows.IgnoreHandleList.Add(ignoredHandle);
+                // Filtering walks every handle, so it must never run on the UI thread.
+                IReadOnlyList<SimpleWindowInfo> cachedFiltered =
+                    await Task.Run(() => ExcludeOwnWindows(cached, ignoredHandle));
+
+                if (!_closing)
+                {
+                    _windows = cachedFiltered;
+                    UpdateHover(_lastPointerPoint);
+                }
             }
 
-            IReadOnlyList<SimpleWindowInfo> result = await Task.Run(windows.GetWindowInfoList);
-            if (!_closing)
+            if (!WindowRectangleCache.TryBeginLoad())
             {
-                _windows = result;
-                UpdateHover(_lastPointerPoint);
+                return;
+            }
+
+            try
+            {
+                WindowsRectangleList windows = new WindowsRectangleList
+                {
+                    IncludeChildWindows = includeChildWindows,
+                    Timeout = 5000
+                };
+
+                if (ignoredHandle != IntPtr.Zero)
+                {
+                    windows.IgnoreHandleList.Add(ignoredHandle);
+                }
+
+                IReadOnlyList<SimpleWindowInfo> result = await Task.Run(windows.GetWindowInfoList);
+                WindowRectangleCache.Store([.. result], includeChildWindows);
+
+                IReadOnlyList<SimpleWindowInfo> filtered =
+                    await Task.Run(() => ExcludeOwnWindows(result, ignoredHandle));
+
+                if (!_closing)
+                {
+                    _windows = filtered;
+                    UpdateHover(_lastPointerPoint);
+                }
+            }
+            finally
+            {
+                WindowRectangleCache.EndLoad();
             }
         }
         catch (Exception ex)
@@ -664,12 +753,146 @@ public partial class RegionCaptureWindow : Window
         e.Handled = true;
     }
 
+
+    private static bool IsToolbarActionItem(string id) =>
+        string.Equals(id, RegionCaptureToolbar.CopyImageItemId, StringComparison.OrdinalIgnoreCase) ||
+        string.Equals(id, RegionCaptureToolbar.SaveImageItemId, StringComparison.OrdinalIgnoreCase) ||
+        string.Equals(id, RegionCaptureToolbar.PinToScreenItemId, StringComparison.OrdinalIgnoreCase);
     private void OnHostToolbarItemRequested(object? sender, string id)
     {
         if (RegionCaptureToolbar.GetRegionShape(id) is RegionShape shape)
         {
             ActivateRegionTool(shape);
+            return;
         }
+
+        if (string.Equals(id, RegionCaptureToolbar.CopyImageItemId, StringComparison.OrdinalIgnoreCase))
+        {
+            _ = CopySelectionToClipboardAsync();
+            return;
+        }
+
+        if (string.Equals(id, RegionCaptureToolbar.SaveImageItemId, StringComparison.OrdinalIgnoreCase))
+        {
+            _ = SaveSelectionToFileAsync();
+            return;
+        }
+
+        if (string.Equals(id, RegionCaptureToolbar.PinToScreenItemId, StringComparison.OrdinalIgnoreCase))
+        {
+            PinSelectionToScreen();
+        }
+    }
+
+    /// <summary>Bounding box of every selected region, in workspace image coordinates.</summary>
+    private bool TryGetSelectionBounds(out Rect bounds)
+    {
+        bounds = default;
+
+        List<CaptureRegion> shapes = GetSelectedRegions();
+
+        if (shapes.Count == 0) return false;
+
+        bounds = shapes.Select(shape => shape.Bounds).Aggregate((left, right) => left.Union(right));
+
+        return bounds.Width > 0 && bounds.Height > 0;
+    }
+
+    /// <summary>Renders the current selection, including annotations, into a bitmap.</summary>
+    private SKBitmap? RenderSelectionSnapshot()
+    {
+        return TryGetSelectionBounds(out Rect bounds) ? _editorWorkspace.GetSnapshot(bounds) : null;
+    }
+
+    private async Task CopySelectionToClipboardAsync()
+    {
+        try
+        {
+            using SKBitmap? snapshot = RenderSelectionSnapshot();
+            if (snapshot == null) return;
+
+            HelpersLib.ClipboardHelpers.CopyImage(snapshot);
+
+            CloseAfterToolbarAction();
+        }
+        catch (Exception ex)
+        {
+            DebugHelper.WriteException(ex);
+        }
+    }
+
+    private async Task SaveSelectionToFileAsync()
+    {
+        try
+        {
+            using SKBitmap? snapshot = RenderSelectionSnapshot();
+            if (snapshot == null) return;
+
+            IStorageProvider? storage = TopLevel.GetTopLevel(this)?.StorageProvider;
+
+            if (storage == null) return;
+
+            FilePickerFileType pngType = new("PNG image") { Patterns = ["*.png"] };
+            IStorageFile? file = await storage.SaveFilePickerAsync(new FilePickerSaveOptions
+            {
+                SuggestedFileName = "capture.png",
+                DefaultExtension = "png",
+                FileTypeChoices = [pngType]
+            });
+
+            // A cancelled dialog keeps the capture open so the selection can still be adjusted.
+            if (file == null) return;
+
+            await using Stream target = await file.OpenWriteAsync();
+            snapshot.Encode(SKEncodedImageFormat.Png, 100).SaveTo(target);
+
+            CloseAfterToolbarAction();
+        }
+        catch (Exception ex)
+        {
+            DebugHelper.WriteException(ex);
+        }
+    }
+
+    private void PinSelectionToScreen()
+    {
+        try
+        {
+            if (!TryGetSelectionBounds(out Rect bounds)) return;
+
+            using SKBitmap? snapshot = _editorWorkspace.GetSnapshot(bounds);
+            if (snapshot == null) return;
+
+            // Pin exactly over the captured area, so the pinned image replaces what was just selected.
+            DrawingRectangle screenRectangle = ToScreenRectangle(new DrawingRectangle(
+                (int)Math.Round(bounds.X), (int)Math.Round(bounds.Y),
+                (int)Math.Round(bounds.Width), (int)Math.Round(bounds.Height)));
+
+            RegionCaptureHostActions.PinToScreen?.Invoke(snapshot, screenRectangle.Location);
+
+            CloseAfterToolbarAction();
+        }
+        catch (Exception ex)
+        {
+            DebugHelper.WriteException(ex);
+        }
+    }
+
+    /// <summary>
+    /// Closes the overlay right after a toolbar action ran, the same way a double click ends the capture.
+    /// No result is handed back, because the action already produced the clipboard image, the saved file or the
+    /// pinned window, so the after capture tasks must not run a second time.
+    /// </summary>
+    private void CloseAfterToolbarAction()
+    {
+        if (_closing)
+        {
+            return;
+        }
+
+        _closing = true;
+        _pendingResult = null;
+        Close();
     }
 
     /// <summary>Switches to the region tool, selecting <paramref name="shape"/> or else the last used shape.</summary>
@@ -686,6 +909,7 @@ public partial class RegionCaptureWindow : Window
         _regionToolActive = true;
         _regionInputSurface.IsVisible = true;
         _regionInputSurface.IsHitTestVisible = true;
+        _regionInputSurface.Background = Brushes.Transparent;
         _regionOverlay.IsVisible = true;
         _regionOverlay.ShowCursorCrosshair = _request?.RegionCaptureOptions.ShowScreenCrosshair == true;
         SetRegionResizeNodesVisible(!IsQuickCapture && CanResizeSelection());
@@ -716,10 +940,14 @@ public partial class RegionCaptureWindow : Window
         SetInteraction(RegionInteraction.None);
         bool showSelection = !IsQuickCapture && HasAnyRegion();
         _regionInputSurface.IsVisible = showSelection;
-        _regionInputSurface.IsHitTestVisible = false;
+
+        // Keep the surface interactive but transparent so empty areas fall through to the editor, while the
+        // selection handles stay grabbable and the region can still be adjusted after confirming it.
+        _regionInputSurface.IsHitTestVisible = true;
+        _regionInputSurface.Background = null;
         _regionOverlay.IsVisible = showSelection;
         _regionOverlay.ShowCursorCrosshair = false;
-        SetRegionResizeNodesVisible(false);
+        SetRegionResizeNodesVisible(CanResizeSelection());
         _regionOverlay.HoverRectangle = default;
         _hoverCandidate = null;
         _regionToolButton.Classes.Set("active", false);
@@ -733,7 +961,25 @@ public partial class RegionCaptureWindow : Window
 
     private void OnRegionPointerPressed(object? sender, PointerPressedEventArgs e)
     {
-        if (_closing || _request == null || !_regionToolActive)
+        if (_closing || _request == null)
+        {
+            return;
+        }
+
+        // Handles stay grabbable even while an annotation tool is active, so the region is always adjustable.
+        if (SelectionResizeNode.TryGetKind((e.Source as Control)?.Tag, out SelectionResizeNodeKind handleKind) &&
+            CanResizeSelection())
+        {
+            _resizeNode = handleKind;
+            _pressPoint = ClampPoint(e.GetPosition(_regionInputSurface));
+            _interactionStartRegion = _regionOverlay.Selection;
+            SetInteraction(RegionInteraction.Resizing);
+            e.Pointer.Capture(_regionInputSurface);
+            e.Handled = true;
+            return;
+        }
+
+        if (!_regionToolActive)
         {
             return;
         }
@@ -781,7 +1027,16 @@ public partial class RegionCaptureWindow : Window
 
         if (e.ClickCount >= 2 && IsPointInAnyRegion(point))
         {
-            CompleteSelection();
+            if (_hostControlled)
+            {
+                // A host such as the screen recorder bar owns completion, so a double click asks it to commit.
+                CommitRequested?.Invoke();
+            }
+            else
+            {
+                CompleteSelection();
+            }
+
             e.Handled = true;
             return;
         }
@@ -790,7 +1045,7 @@ public partial class RegionCaptureWindow : Window
         _interactionStartRegion = _regionOverlay.Selection;
         _resizeNode = SelectionResizeNode.TryGetKind((e.Source as Control)?.Tag, out SelectionResizeNodeKind resizeNode)
             ? resizeNode
-            : null;
+            : HitTestSelectionBorder(point);
 
         if (_resizeNode.HasValue)
         {
@@ -853,7 +1108,19 @@ public partial class RegionCaptureWindow : Window
 
     private void OnRegionPointerMoved(object? sender, PointerEventArgs e)
     {
-        if (_closing || _request == null || !_regionToolActive)
+        if (_closing || _request == null)
+        {
+            return;
+        }
+
+        if (_interaction == RegionInteraction.Resizing)
+        {
+            ResizeSelection(ClampPoint(e.GetPosition(_regionInputSurface)));
+            e.Handled = true;
+            return;
+        }
+
+        if (!_regionToolActive)
         {
             return;
         }
@@ -1149,7 +1416,13 @@ public partial class RegionCaptureWindow : Window
         _captureToolbarScreenBounds = screen.Bounds;
         double monitorCenterX = screen.Bounds.X - _request.ScreenBounds.X + screen.Bounds.Width / 2d;
         double monitorTop = screen.Bounds.Y - _request.ScreenBounds.Y;
-        SetCaptureToolbarAnchor(monitorCenterX / scale, monitorTop / scale);
+
+        // Park the toolbar at the bottom of the monitor, like Snipaste, unless the user saved a position.
+        double toolbarHeight = _captureToolbar.Bounds.Height > 0 ? _captureToolbar.Bounds.Height : 44;
+        double monitorBottom = screen.Bounds.Bottom - _request.ScreenBounds.Y;
+        double bottomTop = Math.Max(monitorTop, (monitorBottom / scale) - toolbarHeight - 12);
+
+        SetCaptureToolbarAnchor(monitorCenterX / scale, bottomTop);
     }
 
     private double GetToolbarScale()
@@ -1601,34 +1874,412 @@ public partial class RegionCaptureWindow : Window
         {
             _regionOverlay.HoverRectangle = default;
             _hoverCandidate = null;
+            _hoverLabel = string.Empty;
             return;
         }
 
         double screenX = _request.ScreenBounds.X + Math.Round(imagePoint.X);
         double screenY = _request.ScreenBounds.Y + Math.Round(imagePoint.Y);
-        SimpleWindowInfo? candidate = _windows.FirstOrDefault(window =>
-            ContainsPoint(window.Rectangle, screenX, screenY));
+
+        // Win32 fallback: pick the smallest window/control rectangle under the cursor, so a full screen
+        // container does not shadow the button the user is pointing at.
+        // The hovered window is the first window in z-order that contains the cursor. A screen sized window
+        // (our own overlay, the desktop host, IME/HUD windows) only acts as a fallback: it must never shadow
+        // the real application window the user is pointing at.
+        List<SimpleWindowInfo> matches = _windows
+            .Where(window => ContainsPoint(window.Rectangle, screenX, screenY))
+            .ToList();
+
+        SimpleWindowInfo? candidate = matches.FirstOrDefault(window => !IsScreenSized(window.Rectangle)) ??
+            matches.FirstOrDefault();
+
+        if (candidate == null)
+        {
+            // The window list may still be loading on the first capture: resolve the window directly so
+            // hovering works from the very first frame.
+            IntPtr immediateRoot = DeepestWindowFinder.GetTopLevelWindowAt((int)screenX, (int)screenY);
+
+            if (immediateRoot != IntPtr.Zero)
+            {
+                NativeMethods.GetWindowThreadProcessId(immediateRoot, out uint immediatePid);
+                System.Drawing.Rectangle immediateRectangle = DeepestWindowFinder.GetWindowRectangle(immediateRoot);
+
+                if (immediatePid != (uint)Environment.ProcessId && immediateRectangle.Width > 4 &&
+                    !IsScreenSized(immediateRectangle))
+                {
+                    candidate = new SimpleWindowInfo(immediateRoot, immediateRectangle);
+                }
+            }
+
+            if (candidate == null)
+            {
+                _hoverCandidate = null;
+                _hoverLabel = string.Empty;
+                _regionOverlay.HoverRectangle = default;
+                return;
+            }
+        }
+
+        // Refine only inside the hovered window: descend its own HWND tree. Never cross into another
+        // top-level window, so nothing under the pointed window can be selected.
+        IntPtr candidateRoot = DeepestWindowFinder.GetRootWindow(candidate.Handle);
+        SimpleWindowInfo? deepest = DeepestWindowFinder.Find((int)screenX, (int)screenY, (uint)Environment.ProcessId);
+
+        if (deepest != null && candidateRoot != IntPtr.Zero &&
+            DeepestWindowFinder.GetRootWindow(deepest.Handle) == candidateRoot &&
+            (long)deepest.Rectangle.Width * deepest.Rectangle.Height <
+            (long)candidate.Rectangle.Width * candidate.Rectangle.Height)
+        {
+            candidate = deepest;
+        }
+
+
+        // UI Automation through the .NET Framework helper: the only way to reach controls that have no HWND
+        // of their own (WPF, WinUI, and page content in Chromium) on this platform. The helper answers
+        // asynchronously and the last element box is reused, so hovering stays smooth.
+        bool uiaHit = false;
+        string uiaLabel = string.Empty;
+
+        // Only a fine element may be reused: a coarse box (whole pane) must be re-queried, otherwise the cursor
+        // could never refine into its children once it landed on the coarse one.
+        long uiaCachedArea = (long)_uiaRectangle.Width * _uiaRectangle.Height;
+        long uiaWindowArea = (long)candidate.Rectangle.Width * candidate.Rectangle.Height;
+
+        bool uiaCacheUsable = candidateRoot != IntPtr.Zero && _uiaRoot == candidateRoot &&
+            _uiaRectangle.Width > 1 && _uiaRectangle.Height > 1 &&
+            screenX >= _uiaRectangle.Left && screenX < _uiaRectangle.Right &&
+            screenY >= _uiaRectangle.Top && screenY < _uiaRectangle.Bottom &&
+            uiaCachedArea < uiaWindowArea * 3 / 10;
+
+        if (uiaCacheUsable)
+        {
+            candidate = new SimpleWindowInfo(candidate.Handle, _uiaRectangle);
+            uiaLabel = _uiaLabel;
+            uiaHit = true;
+        }
+        else
+        {
+            QueueUiaQuery(candidateRoot, (int)screenX, (int)screenY);
+        }
+        // Chromium / Electron targets expose their own element tree over the DevTools protocol: exact and
+        // stable element rectangles without touching UI Automation. Only used when the target was started
+        // with --remote-debugging-port.
+        bool cdpHit = false;
+        string cdpLabel = string.Empty;
+
+        if (candidateRoot != IntPtr.Zero && IsChromiumRoot(candidateRoot))
+        {
+            if (TryGetCdpCandidate(candidateRoot, screenX, screenY, out System.Drawing.Rectangle cdpRectangle,
+                    out cdpLabel) &&
+                (long)cdpRectangle.Width * cdpRectangle.Height <
+                (long)candidate.Rectangle.Width * candidate.Rectangle.Height)
+            {
+                candidate = new SimpleWindowInfo(candidate.Handle, cdpRectangle);
+                cdpHit = true;
+            }
+            else
+            {
+                QueueCdpQuery(candidateRoot, (int)screenX, (int)screenY);
+            }
+        }
 
         if (candidate == null)
         {
             _hoverCandidate = null;
+            _hoverLabel = string.Empty;
             _regionOverlay.HoverRectangle = default;
             return;
         }
 
         DrawingRectangle candidateRectangle = candidate.Rectangle;
-        double candidateLeft = (double)candidateRectangle.X - _request.ScreenBounds.X;
-        double candidateTop = (double)candidateRectangle.Y - _request.ScreenBounds.Y;
-        double left = Math.Max(0, candidateLeft);
-        double top = Math.Max(0, candidateTop);
-        double right = Math.Min(_imageWidth, candidateLeft + candidateRectangle.Width);
-        double bottom = Math.Min(_imageHeight, candidateTop + candidateRectangle.Height);
-        Rect hover = right > left && bottom > top
+        Rect hover = ToImageRectangle(new System.Drawing.Rectangle(
+            (int)candidateRectangle.X, (int)candidateRectangle.Y,
+            (int)candidateRectangle.Width, (int)candidateRectangle.Height));
+
+        _currentHoverRoot = candidateRoot;
+
+        if (Math.Abs(imagePoint.X - _lastDwellPoint.X) > 0.5 || Math.Abs(imagePoint.Y - _lastDwellPoint.Y) > 0.5)
+        {
+            _lastDwellPoint = imagePoint;
+            _lastPointerMoveUtc = DateTime.UtcNow;
+        }
+        _hoverCandidate = RegionSelectionOverlay.IsValid(hover) ? candidate : null;
+        _hoverLabel = uiaHit ? uiaLabel : cdpHit ? cdpLabel : DescribeWindow(candidate);
+        LogHover(_hoverLabel, new System.Drawing.Rectangle((int)candidateRectangle.X, (int)candidateRectangle.Y, (int)candidateRectangle.Width, (int)candidateRectangle.Height));
+        _regionOverlay.HoverRectangle = hover;
+    }
+
+
+
+    private bool IsChromiumRoot(IntPtr root)
+    {
+        if (root == IntPtr.Zero) return false;
+
+        if (_chromiumRootCache.TryGetValue(root, out bool cached)) return cached;
+
+        bool isChromium;
+
+        try
+        {
+            // Cached process/class lookups: reading them from WindowInfo walks the whole process table.
+            isChromium = ChromiumElementFinder.IsChromiumWindow(
+                WindowProcessCache.GetClassName(root),
+                WindowProcessCache.GetProcessName(root));
+        }
+        catch
+        {
+            isChromium = false;
+        }
+
+        _chromiumRootCache[root] = isChromium;
+        return isChromium;
+    }
+
+    private bool TryGetCdpCandidate(IntPtr root, double screenX, double screenY,
+        out System.Drawing.Rectangle rectangle, out string label)
+    {
+        rectangle = _cdpRectangle;
+        label = _cdpLabel;
+
+        if (_cdpRoot != root || rectangle.Width <= 0 || rectangle.Height <= 0) return false;
+
+        return screenX >= rectangle.Left && screenX < rectangle.Right &&
+               screenY >= rectangle.Top && screenY < rectangle.Bottom;
+    }
+
+    private void QueueCdpQuery(IntPtr root, int screenX, int screenY)
+    {
+        if (_cdpBusy || root == IntPtr.Zero) return;
+
+        if (_cdpQueryTime != default &&
+            Math.Abs(screenX - _cdpQueryPoint.X) < 6 && Math.Abs(screenY - _cdpQueryPoint.Y) < 6 &&
+            DateTime.UtcNow - _cdpQueryTime < TimeSpan.FromMilliseconds(200))
+        {
+            return;
+        }
+
+        _cdpBusy = true;
+        _cdpQueryPoint = new System.Drawing.Point(screenX, screenY);
+        _cdpQueryTime = DateTime.UtcNow;
+
+        // Everything below touches window text, the window rectangle and the DevTools endpoint, so it runs off
+        // the UI thread: the first call also pays for the static HttpClient setup.
+        _ = Task.Run(async () =>
+        {
+            (System.Drawing.Rectangle Rect, string Label)? hit = null;
+
+            try
+            {
+                System.Drawing.Rectangle windowRectangle = DeepestWindowFinder.GetWindowRectangle(root);
+                uint pid = WindowProcessCache.GetProcessId(root);
+                string windowTitle = new WindowInfo(root).Text ?? string.Empty;
+
+                hit = await ChromiumElementFinder
+                    .TryGetElementAsync((int)pid, windowRectangle, windowTitle, screenX, screenY, default)
+                    .ConfigureAwait(false);
+            }
+            catch (Exception ex)
+            {
+                DebugHelper.WriteException(ex);
+            }
+
+            Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+            {
+                _cdpBusy = false;
+
+                if (_closing) return;
+
+                _cdpRoot = hit.HasValue ? root : IntPtr.Zero;
+                _cdpRectangle = hit?.Rect ?? System.Drawing.Rectangle.Empty;
+                _cdpLabel = hit?.Label ?? string.Empty;
+
+                UpdateHover(_lastPointerPoint);
+            });
+        });
+    }
+
+
+    private System.Drawing.Rectangle _uiaRectangle;
+    private string _uiaLabel = string.Empty;
+    private IntPtr _uiaRoot;
+    private bool _uiaBusy;
+    private IntPtr _currentHoverRoot;
+    private DateTime _lastPointerMoveUtc;
+    private Point _lastDwellPoint;
+    private Avalonia.Threading.DispatcherTimer? _uiaDwellTimer;
+    private System.Drawing.Point _uiaQueryPoint;
+    private DateTime _uiaQueryTime;
+    // Last point the helper answered for, so a resting pointer does not re-query the same coordinate forever.
+    private System.Drawing.Point _uiaAnsweredPoint;
+    private IntPtr _uiaAnsweredRoot;
+    private DateTime _uiaAnsweredTime;
+
+
+    /// <summary>While the pointer rests, re-query so the highlight converges on the exact element.</summary>
+    private void StartUiaDwellTimer()
+    {
+        if (_uiaDwellTimer != null)
+        {
+            _uiaDwellTimer.Start();
+            return;
+        }
+
+        _uiaDwellTimer = new Avalonia.Threading.DispatcherTimer
+        {
+            Interval = TimeSpan.FromMilliseconds(30)
+        };
+
+        _uiaDwellTimer.Tick += (_, _) =>
+        {
+            if (_closing || _request == null || _uiaBusy || _currentHoverRoot == IntPtr.Zero) return;
+            if ((DateTime.UtcNow - _lastPointerMoveUtc).TotalMilliseconds < 50) return;
+
+            Point point = _lastPointerPoint;
+            int screenX = (int)(_request.ScreenBounds.X + Math.Round(point.X));
+            int screenY = (int)(_request.ScreenBounds.Y + Math.Round(point.Y));
+
+            // A resting pointer must not keep asking the helper about a point it already answered for.
+            if (_uiaAnsweredRoot == _currentHoverRoot &&
+                Math.Abs(screenX - _uiaAnsweredPoint.X) < 4 &&
+                Math.Abs(screenY - _uiaAnsweredPoint.Y) < 4 &&
+                DateTime.UtcNow - _uiaAnsweredTime < TimeSpan.FromMilliseconds(500))
+            {
+                return;
+            }
+
+            QueueUiaQuery(_currentHoverRoot, screenX, screenY);
+        };
+
+        _uiaDwellTimer.Start();
+    }
+
+    /// <summary>Runs the helper query off the UI thread and applies the newest answer.</summary>
+    private void QueueUiaQuery(IntPtr root, int screenX, int screenY)
+    {
+        if (_uiaBusy || root == IntPtr.Zero) return;
+
+        int interval = 60;
+
+        if (_uiaQueryTime != default &&
+            Math.Abs(screenX - _uiaQueryPoint.X) < 4 && Math.Abs(screenY - _uiaQueryPoint.Y) < 4 &&
+            DateTime.UtcNow - _uiaQueryTime < TimeSpan.FromMilliseconds(interval))
+        {
+            return;
+        }
+
+        Point lastPoint = _lastPointerPoint;
+        _uiaBusy = true;
+        _uiaQueryPoint = new System.Drawing.Point(screenX, screenY);
+        _uiaQueryTime = DateTime.UtcNow;
+
+        _ = Task.Run(() =>
+        {
+            bool found = UiaBridgeClient.TryQuery(screenX, screenY, Environment.ProcessId, root,
+                out System.Drawing.Rectangle rectangle, out string label);
+
+            Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+            {
+                _uiaBusy = false;
+                if (_closing) return;
+
+                _uiaRoot = found ? root : IntPtr.Zero;
+                _uiaRectangle = found ? rectangle : System.Drawing.Rectangle.Empty;
+                _uiaLabel = found ? label : string.Empty;
+
+                // Remember what the helper answered for this point, hit or miss, so the dwell timer stops
+                // re-querying an unchanged pointer position.
+                _uiaAnsweredRoot = root;
+                _uiaAnsweredPoint = new System.Drawing.Point(screenX, screenY);
+                _uiaAnsweredTime = DateTime.UtcNow;
+
+                if (found) UpdateHover(_lastPointerPoint);
+            });
+        });
+    }
+
+    /// <summary>Clips a screen rectangle into the workspace image coordinate space.</summary>
+    private Rect ToImageRectangle(System.Drawing.Rectangle rectangle)
+    {
+        double left = Math.Max(0, rectangle.X - _request!.ScreenBounds.X);
+        double top = Math.Max(0, rectangle.Y - _request!.ScreenBounds.Y);
+        double right = Math.Min(_imageWidth, rectangle.Right - _request!.ScreenBounds.X);
+        double bottom = Math.Min(_imageHeight, rectangle.Bottom - _request!.ScreenBounds.Y);
+
+        return right > left && bottom > top
             ? new Rect(left, top, right - left, bottom - top)
             : default;
+    }
 
-        _hoverCandidate = RegionSelectionOverlay.IsValid(hover) ? candidate : null;
-        _regionOverlay.HoverRectangle = hover;
+    /// <summary>True when the rectangle covers the whole capture area, within a couple of pixels of rounding.</summary>
+    private bool IsScreenSized(DrawingRectangle rectangle)
+    {
+        if (_request == null) return false;
+
+        DrawingRectangle screen = _request.ScreenBounds;
+        return rectangle.Width >= screen.Width - 2 && rectangle.Height >= screen.Height - 2;
+    }
+
+    /// <summary>Drops our own capture window (and stale entries from it) so a full screen rect cannot win.</summary>
+    private static IReadOnlyList<SimpleWindowInfo> ExcludeOwnWindows(IEnumerable<SimpleWindowInfo> items, IntPtr ignoredHandle)
+    {
+        uint ownPid = (uint)Environment.ProcessId;
+        List<SimpleWindowInfo> filtered = [];
+
+        foreach (SimpleWindowInfo item in items)
+        {
+            if (item.Handle == ignoredHandle) continue;
+
+            // Cached process lookups: a per handle Process.GetProcessById froze the UI thread for seconds.
+            uint pid = WindowProcessCache.GetProcessId(item.Handle);
+            if (pid == ownPid) continue;
+            if (IsIgnoredOverlayWindow(item.Handle)) continue;
+            filtered.Add(item);
+        }
+
+        return filtered;
+    }
+
+    /// <summary>
+    /// Known full screen overlays that must never be captured. The security agent's watermark window is a
+    /// topmost screen sized window covering every monitor, so it wins any z-order based hit test.
+    /// </summary>
+    private static bool IsIgnoredOverlayWindow(IntPtr handle)
+    {
+        try
+        {
+            string className = WindowProcessCache.GetClassName(handle);
+            string process = WindowProcessCache.GetProcessName(handle);
+
+            return className.Equals("WATERMARK_OVERLAY", StringComparison.OrdinalIgnoreCase) ||
+                process.Equals("UserModePro", StringComparison.OrdinalIgnoreCase);
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    private void LogHover(string label, System.Drawing.Rectangle rectangle)
+    {
+        string line = $"rect={rectangle} label='{label}'";
+        if (line == _lastHoverLog) return;
+        _lastHoverLog = line;
+        DebugHelper.WriteLine("[HOVER] " + line);
+    }
+
+    private static string DescribeWindow(SimpleWindowInfo candidate)
+    {
+        try
+        {
+            string process = WindowProcessCache.GetProcessName(candidate.Handle);
+            string className = WindowProcessCache.GetClassName(candidate.Handle);
+            string size = $"{candidate.Rectangle.Width}x{candidate.Rectangle.Height}";
+            return string.IsNullOrWhiteSpace(process) ? $"{size}  {className}" : $"{size}  {process} - {className}";
+        }
+        catch
+        {
+            return string.Empty;
+        }
     }
 
     private static bool ContainsPoint(DrawingRectangle rectangle, double x, double y)
@@ -1659,6 +2310,32 @@ public partial class RegionCaptureWindow : Window
             UpdateRegionResizeNodePositions();
         }
         UpdateSelectionInfo();
+        PositionToolbarAroundSelection();
+        RaiseSelectionChanged();
+    }
+
+    /// <summary>Keeps the toolbar next to the selection, below it when possible and above it otherwise.</summary>
+    private void PositionToolbarAroundSelection()
+    {
+        if (_request == null) return;
+
+        Rect selection = _regionOverlay.SelectionRectangle;
+
+        if (!RegionSelectionOverlay.IsValid(selection)) return;
+
+        double scale = GetToolbarScale();
+        double toolbarHeight = _captureToolbar.Bounds.Height > 0 ? _captureToolbar.Bounds.Height : 44;
+        double clientHeight = ClientSize.Height > 0 ? ClientSize.Height : Height;
+
+        double centerX = (selection.Left + (selection.Width / 2)) / scale;
+        double below = (selection.Bottom / scale) + 10;
+        double above = (selection.Top / scale) - toolbarHeight - 10;
+
+        double top = below + toolbarHeight <= clientHeight
+            ? below
+            : Math.Max(6, above);
+
+        SetCaptureToolbarAnchor(centerX, top);
     }
 
     private void SetInteraction(RegionInteraction interaction)
@@ -1666,6 +2343,7 @@ public partial class RegionCaptureWindow : Window
         _interaction = interaction;
         _regionOverlay.IsSelectionPending = interaction == RegionInteraction.PendingHover;
         _regionOverlay.ShowHoverWithSelection = interaction == RegionInteraction.None && IsMultiRegionMode;
+        RaiseSelectionChanged();
     }
 
     private void ClearSelection()
@@ -1678,7 +2356,63 @@ public partial class RegionCaptureWindow : Window
         SetRegionResizeNodesVisible(false);
         _selectionInfoPanel.IsVisible = false;
         UpdateHover(_lastPointerPoint);
+        RaiseSelectionChanged();
     }
+
+    /// <summary>
+    /// Raised on every selection and interaction change, so a host bar can follow the region without polling.
+    /// </summary>
+    public event Action? SelectionChanged;
+
+    /// <summary>
+    /// Raised when the user double clicks inside the selection while a host owns completion, so the host can
+    /// commit it. The screen recorder uses this to start recording.
+    /// </summary>
+    public event Action? CommitRequested;
+
+    private void RaiseSelectionChanged()
+    {
+        if (_closing)
+        {
+            return;
+        }
+
+        UpdateCaptureToolbarVisibility();
+        SelectionChanged?.Invoke();
+    }
+
+    /// <summary>
+    /// The toolbar stays hidden while nothing is selected or being drawn, and appears as soon as the user picks a
+    /// region or starts drawing one. Ctrl+H still hides it for the rest of the capture.
+    /// </summary>
+    private void UpdateCaptureToolbarVisibility()
+    {
+        if (_captureToolbar == null)
+        {
+            return;
+        }
+
+        bool visible = !_toolbarHiddenByUser && IsSelecting;
+
+        if (visible)
+        {
+            _captureToolbar.Classes.Remove("hidden");
+        }
+        else
+        {
+            _captureToolbar.Classes.Set("hidden", true);
+        }
+    }
+
+    /// <summary>
+    /// True while the user has a region or is drawing, moving or resizing one. A host bar uses this to stay
+    /// hidden until the selection actually starts.
+    /// </summary>
+    public bool IsSelecting =>
+        !_closing &&
+        (HasAnyRegion() ||
+            _interaction is RegionInteraction.Creating or RegionInteraction.Moving or RegionInteraction.Resizing
+                or RegionInteraction.PendingHover);
 
     private void MoveSelection(double dx, double dy, CaptureRegion source)
     {
@@ -1788,7 +2522,7 @@ public partial class RegionCaptureWindow : Window
         UpdateCursorScaling(imagePoint);
 
         bool showMagnifier = IsMagnifierShown;
-        bool showInfo = _request.RegionCaptureOptions.ShowInfo;
+        bool showInfo = _request.RegionCaptureOptions.ShowInfo || !string.IsNullOrEmpty(_hoverLabel);
 
         if (showMagnifier || showInfo)
         {
@@ -1832,22 +2566,31 @@ public partial class RegionCaptureWindow : Window
             _request.ScreenBounds.Y + imageY);
 
         RegionCaptureOptions options = _request.RegionCaptureOptions;
+        string text;
+
         if (options.UseCustomInfoText)
         {
             SKColor pixel = _editorWorkspace.GetWorkspacePixel(imageX, imageY);
             DrawingColor color = DrawingColor.FromArgb(pixel.Alpha, pixel.Red, pixel.Green, pixel.Blue);
 
-            if (!string.IsNullOrEmpty(options.CustomInfoText))
-            {
-                return CodeMenuEntryPixelInfo.Parse(options.CustomInfoText, color, screenPosition);
-            }
-
-            return $"RGB: {color.R}, {color.G}, {color.B}{Environment.NewLine}" +
-                $"Hex: {ColorHelpers.ColorToHex(color)}{Environment.NewLine}" +
-                $"X: {screenPosition.X} Y: {screenPosition.Y}";
+            text = !string.IsNullOrEmpty(options.CustomInfoText)
+                ? CodeMenuEntryPixelInfo.Parse(options.CustomInfoText, color, screenPosition)
+                : $"RGB: {color.R}, {color.G}, {color.B}{Environment.NewLine}" +
+                  $"Hex: {ColorHelpers.ColorToHex(color)}{Environment.NewLine}" +
+                  $"X: {screenPosition.X} Y: {screenPosition.Y}";
+        }
+        else
+        {
+            text = $"X: {screenPosition.X} Y: {screenPosition.Y}";
         }
 
-        return $"X: {screenPosition.X} Y: {screenPosition.Y}";
+        // Hovered window/control under the cursor: size, process and class, or the UIA element name.
+        if (!string.IsNullOrEmpty(_hoverLabel))
+        {
+            text += $"{Environment.NewLine}{_hoverLabel}";
+        }
+
+        return text;
     }
 
     private unsafe void UpdateMagnifier(Point imagePoint)
@@ -2190,6 +2933,48 @@ public partial class RegionCaptureWindow : Window
         Complete(GetSelectedRegions());
     }
 
+    /// <summary>
+    /// The current selection in desktop pixels, or false when nothing is selected. Used by a host that owns
+    /// completion, such as the screen recorder setup bar.
+    /// </summary>
+    public bool TryGetSelectionScreenRectangle(out DrawingRectangle rectangle)
+    {
+        rectangle = DrawingRectangle.Empty;
+
+        if (_closing || _request == null)
+        {
+            return false;
+        }
+
+        Rect selection = _regionOverlay.SelectionRectangle;
+
+        if (!RegionSelectionOverlay.IsValid(selection))
+        {
+            return false;
+        }
+
+        rectangle = ToScreenRectangle(new DrawingRectangle(
+            (int)Math.Floor(selection.X), (int)Math.Floor(selection.Y),
+            (int)Math.Ceiling(selection.Width), (int)Math.Ceiling(selection.Height)));
+
+        return rectangle.Width > 0 && rectangle.Height > 0;
+    }
+
+    /// <summary>Commits the current selection on behalf of a host that owns completion.</summary>
+    public void CompleteSelectionFromHost()
+    {
+        if (_closing || _request == null)
+        {
+            return;
+        }
+
+        _hostCommitRequested = true;
+        CompleteSelection();
+    }
+
+    /// <summary>Cancels the capture on behalf of a host that owns completion.</summary>
+    public void CancelFromHost() => CancelCapture();
+
     private void Complete(Rect selection, bool includeWindowInfo = true)
     {
         Complete([CaptureRegion.FromRectangle(selection)], includeWindowInfo);
@@ -2207,6 +2992,13 @@ public partial class RegionCaptureWindow : Window
     private void Complete(IReadOnlyList<CaptureRegion> selections, bool includeWindowInfo = true)
     {
         if (_closing || _request == null)
+        {
+            return;
+        }
+
+        // A host controlled overlay stays open until that host commits it, so double click, Enter and the
+        // capture actions cannot finish the capture on their own.
+        if (_hostControlled && !_hostCommitRequested)
         {
             return;
         }
@@ -2337,6 +3129,45 @@ public partial class RegionCaptureWindow : Window
     }
 
     // A freehand region can be moved but has no resize nodes.
+private const double SelectionBorderTolerance = 10;
+
+    /// <summary>
+    /// Lets the user grab the selection border anywhere within a few pixels, like Snipaste does, instead of
+    /// having to hit the small handle dots exactly. Corners win over edges.
+    /// </summary>
+    private SelectionResizeNodeKind? HitTestSelectionBorder(Point point)
+    {
+        if (!CanResizeSelection()) return null;
+
+        Rect selection = _regionOverlay.SelectionRectangle;
+
+        if (!RegionSelectionOverlay.IsValid(selection)) return null;
+
+        bool withinX = point.X >= selection.Left - SelectionBorderTolerance &&
+                       point.X <= selection.Right + SelectionBorderTolerance;
+        bool withinY = point.Y >= selection.Top - SelectionBorderTolerance &&
+                       point.Y <= selection.Bottom + SelectionBorderTolerance;
+
+        if (!withinX || !withinY) return null;
+
+        bool nearLeft = Math.Abs(point.X - selection.Left) <= SelectionBorderTolerance;
+        bool nearRight = Math.Abs(point.X - selection.Right) <= SelectionBorderTolerance;
+        bool nearTop = Math.Abs(point.Y - selection.Top) <= SelectionBorderTolerance;
+        bool nearBottom = Math.Abs(point.Y - selection.Bottom) <= SelectionBorderTolerance;
+
+        if (nearLeft && nearTop) return SelectionResizeNodeKind.TopLeft;
+        if (nearRight && nearTop) return SelectionResizeNodeKind.TopRight;
+        if (nearLeft && nearBottom) return SelectionResizeNodeKind.BottomLeft;
+        if (nearRight && nearBottom) return SelectionResizeNodeKind.BottomRight;
+
+        if (nearTop) return SelectionResizeNodeKind.TopCenter;
+        if (nearBottom) return SelectionResizeNodeKind.BottomCenter;
+        if (nearLeft) return SelectionResizeNodeKind.LeftCenter;
+        if (nearRight) return SelectionResizeNodeKind.RightCenter;
+
+        return null;
+    }
+
     private bool CanResizeSelection() => HasValidSelection() && _regionOverlay.Selection.Shape != RegionShape.Freehand;
 
     private bool IsMultiRegionMode => _request is { AllowMultipleRegions: true, RegionCaptureOptions.MultiRegionMode: true };

@@ -273,22 +273,31 @@ public sealed class ToolbarCustomizationItemViewModel : ViewModelBase
     }
 
     /// <summary>
-    /// Creates the toolbar items with <paramref name="hostItems"/> placed before the editor's own items. A host item
-    /// missing from <paramref name="options"/>, such as one added after the options were saved, gets its defaults.
+    /// Creates the toolbar items with <paramref name="hostItems"/> placed before the editor's own items, and
+    /// <paramref name="trailingHostItems"/> placed after them. A host item missing from <paramref name="options"/>,
+    /// such as one added after the options were saved, gets its defaults.
     /// </summary>
     public static IReadOnlyList<ToolbarCustomizationItemViewModel> CreateFromOptions(
         IReadOnlyList<ImageEditorToolbarItemOptions>? options,
-        IReadOnlyList<ToolbarHostItemDefinition> hostItems)
+        IReadOnlyList<ToolbarHostItemDefinition> hostItems,
+        IReadOnlyList<ToolbarHostItemDefinition>? trailingHostItems = null)
     {
-        List<ToolbarItemDefinition> definitions = hostItems
-            .Select(item => new ToolbarItemDefinition(item.Id, null, item.Name, item.Icon, item.DefaultHotkey, true, true,
-                item.BeginGroupByDefault, IsVisibleByDefault: item.IsVisibleByDefault, IsHostItem: true))
+        IEnumerable<ToolbarItemDefinition> leadingDefinitions = hostItems.Select(CreateHostItemDefinition);
+        IEnumerable<ToolbarItemDefinition> trailingDefinitions = trailingHostItems?.Select(CreateHostItemDefinition)
+            ?? Array.Empty<ToolbarItemDefinition>();
+
+        List<ToolbarItemDefinition> definitions = leadingDefinitions
             .Concat(ItemDefinitions)
+            .Concat(trailingDefinitions)
             .ToList();
 
         return CreateFromOptions(options, definitions,
             definitions.ToDictionary(definition => definition.Id, StringComparer.OrdinalIgnoreCase));
     }
+
+    private static ToolbarItemDefinition CreateHostItemDefinition(ToolbarHostItemDefinition item) =>
+        new(item.Id, null, item.Name, item.Icon, item.DefaultHotkey, true, true,
+            item.BeginGroupByDefault, IsVisibleByDefault: item.IsVisibleByDefault, IsHostItem: true);
 
     private static IReadOnlyList<ToolbarCustomizationItemViewModel> CreateDefaultItems(IReadOnlyList<ToolbarItemDefinition> definitions)
     {

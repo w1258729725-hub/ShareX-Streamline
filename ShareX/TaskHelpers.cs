@@ -762,7 +762,7 @@ namespace ShareX
 
                 ImageEffectPreset imageEffect = null;
 
-                if (taskSettingsImage.UseRandomImageEffect)
+                if (taskSettingsImage.UseRandomImageEffect && taskSettingsImage.ImageEffectPresets.Count > 0)
                 {
                     imageEffect = RandomFast.Pick(taskSettingsImage.ImageEffectPresets);
                 }
@@ -1313,14 +1313,15 @@ namespace ShareX
             ToolsIntegration.ShowVideoPlayerWindow(inputFilePath);
         }
 
-        public static void OpenVideoTrimmer(TaskSettings taskSettings = null, string inputFilePath = null)
+        public static void OpenVideoTrimmer(TaskSettings taskSettings = null, string inputFilePath = null, bool deleteSourceOnClose = false)
         {
             taskSettings ??= TaskSettings.GetDefaultTaskSettings();
             ToolsIntegration.ShowVideoTrimmerWindow(
                 taskSettings.CaptureSettings.FFmpegOptions.FFmpegPath,
                 inputFilePath,
                 () => PlayNotificationSoundAsync(NotificationSound.ActionCompleted, taskSettings),
-                () => CheckFFmpeg(taskSettings) ? taskSettings.CaptureSettings.FFmpegOptions.FFmpegPath : null);
+                () => CheckFFmpeg(taskSettings) ? taskSettings.CaptureSettings.FFmpegOptions.FFmpegPath : null,
+                deleteSourceOnClose);
         }
 
         public static void OpenVideoThumbnailer(TaskSettings taskSettings = null)
@@ -2228,6 +2229,39 @@ namespace ShareX
             }
         }
 
+        /// <summary>
+        /// Pins a capture as an editable window with the annotation toolbar. The pinned window owns the bitmap and
+        /// disposes it when closed. Nothing is written to disk until the user saves from that window.
+        /// </summary>
+        public static void PinToScreenEditor(Image image, Point? location, TaskSettings taskSettings = null, TaskMetadata metadata = null)
+        {
+            if (image == null)
+            {
+                return;
+            }
+
+            taskSettings ??= TaskSettings.GetDefaultTaskSettings();
+
+            string saveFolder = null;
+            string saveFileName = null;
+
+            try
+            {
+                saveFolder = GetScreenshotsFolder(taskSettings, metadata);
+                saveFileName = GetFileName(taskSettings, "png", metadata);
+            }
+            catch (Exception e)
+            {
+                DebugHelper.WriteException(e);
+            }
+
+            ToolsIntegration.ShowPinnedEditorWindow(image, taskSettings.ToolsSettingsReference.ImageEditorOptions,
+                taskSettings.ToolsSettingsReference.PinToScreenOptions, location,
+                taskSettings.ToolsSettingsReference.PinToScreenOptions.TopMost, saveFolder, saveFileName);
+
+            PlayNotificationSoundAsync(NotificationSound.ActionCompleted, taskSettings);
+        }
+
         public static void PinToScreen(string filePath, TaskSettings taskSettings = null)
         {
             Image image = SkiaImageHelpers.LoadImage(filePath);
@@ -2776,36 +2810,18 @@ namespace ShareX
 
         public static async Task DownloadDevBuild()
         {
-            GitHubUpdateChecker updateChecker = new GitHubUpdateChecker("ShareX", "DevBuilds")
-            {
-                IsDev = true,
-                IsPortable = StartupOptions.Portable
-            };
+            // Update checks are disabled in this fork: nothing is downloaded from the upstream repositories.
+            DebugHelper.WriteLine("Update checks are disabled in this build.");
 
-            await updateChecker.CheckUpdateAsync();
-
-            if (updateChecker.Status == UpdateStatus.UpdateAvailable)
-            {
-                await UpdateMessageWindow.StartAsync(updateChecker);
-            }
-            else if (updateChecker.Status == UpdateStatus.UpToDate)
-            {
-                MessageBox.Show(Strings.ShareXIsUpToDate, "ShareX", MessageBoxButtons.OK, MessageBoxIcon.Information);
-            }
+            await Task.CompletedTask;
         }
 
         public static async Task DownloadAppVeyorBuild()
         {
-            AppVeyorUpdateChecker updateChecker = new AppVeyorUpdateChecker()
-            {
-                IsDev = true,
-                IsPortable = StartupOptions.Portable,
-                Branch = "develop"
-            };
+            // Update checks are disabled in this fork: nothing is downloaded from the upstream repositories.
+            DebugHelper.WriteLine("Update checks are disabled in this build.");
 
-            await updateChecker.CheckUpdateAsync();
-
-            await UpdateMessageWindow.StartAsync(updateChecker);
+            await Task.CompletedTask;
         }
 
         public static Image GenerateQRCode(string text, int size)

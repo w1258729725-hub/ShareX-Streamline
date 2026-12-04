@@ -34,6 +34,77 @@ namespace ShareX.Tools;
 /// <summary>Uses one native decoder for a sparse filmstrip, independently of the playback engine.</summary>
 internal static class NativeVideoThumbnails
 {
+    /// <summary>
+    /// Decodes a single frame to show behind the annotation layer. The video preview itself is a native
+    /// child window that always paints above Avalonia visuals, so annotation editing works on this still.
+    /// </summary>
+    public static Task<Bitmap?> CreateFrameAsync(string path, double seconds, CancellationToken token) =>
+        Task.Run<Bitmap?>(() =>
+        {
+            int com = CoInitializeEx(0, 0);
+            bool started = false;
+            try
+            {
+                Marshal.ThrowExceptionForHR(com);
+                token.ThrowIfCancellationRequested();
+                MediaFactory.MFStartup(true).CheckError();
+                started = true;
+                using IMFAttributes attributes = MediaFactory.MFCreateAttributes(1);
+                attributes.Set(SourceReaderAttributeKeys.EnableAdvancedVideoProcessing, 1u).CheckError();
+                using IMFSourceReader reader = MediaFactory.MFCreateSourceReaderFromURL(path, attributes);
+                reader.SetStreamSelection(SourceReaderIndex.AllStreams, false);
+                reader.SetStreamSelection(SourceReaderIndex.FirstVideoStream, true);
+                using IMFMediaType nativeType = reader.GetNativeMediaType(SourceReaderIndex.FirstVideoStream, 0);
+                ulong size = nativeType.GetUInt64(MediaTypeAttributeKeys.FrameSize);
+                int width = checked((int)(size >> 32)), height = checked((int)(size & uint.MaxValue));
+                if (width <= 0 || height <= 0) throw new InvalidDataException();
+
+                double scale = Math.Min(1d, 1920d / width);
+                int frameWidth = Math.Max(2, (int)(width * scale) & ~1);
+                int frameHeight = Math.Max(2, (int)(height * scale) & ~1);
+
+                using IMFMediaType outputType = MediaFactory.MFCreateMediaType();
+                outputType.Set(MediaTypeAttributeKeys.MajorType, MediaTypeGuids.Video).CheckError();
+                outputType.Set(MediaTypeAttributeKeys.Subtype, VideoFormatGuids.Rgb32).CheckError();
+                outputType.Set(MediaTypeAttributeKeys.FrameSize, ((ulong)frameWidth << 32) | (uint)frameHeight).CheckError();
+                outputType.Set(MediaTypeAttributeKeys.PixelAspectRatio, (1UL << 32) | 1).CheckError();
+                reader.SetCurrentMediaType(SourceReaderIndex.FirstVideoStream, outputType);
+
+                long target = (long)(Math.Max(0, seconds) * 10000000);
+                reader.SetCurrentPosition(target);
+
+                for (int attempt = 0; attempt < 240; attempt++)
+                {
+                    token.ThrowIfCancellationRequested();
+                    using IMFSample? sample = reader.ReadSample(SourceReaderIndex.FirstVideoStream,
+                        SourceReaderControlFlag.None, out _, out SourceReaderFlag flags, out long timestamp);
+                    if (sample != null)
+                    {
+                        using IMFMediaType currentType = reader.GetCurrentMediaType(SourceReaderIndex.FirstVideoStream);
+                        Bitmap bitmap = CopyBitmap(sample, currentType);
+                        if (timestamp + 2000000 < target)
+                        {
+                            // Decoders emit the keyframe before the requested time; keep reading until close enough.
+                            bitmap.Dispose();
+                            continue;
+                        }
+
+                        return bitmap;
+                    }
+
+                    if (flags.HasFlag(SourceReaderFlag.Error)) throw new InvalidDataException();
+                    if (flags.HasFlag(SourceReaderFlag.EndOfStream)) break;
+                }
+
+                return null;
+            }
+            finally
+            {
+                if (started) MediaFactory.MFShutdown();
+                if (com >= 0) CoUninitialize();
+            }
+        }, token);
+
     public static Task<IReadOnlyList<VideoTrimmerThumbnail>> CreateAsync(string path, double duration, CancellationToken token) =>
         Task.Run<IReadOnlyList<VideoTrimmerThumbnail>>(() =>
         {

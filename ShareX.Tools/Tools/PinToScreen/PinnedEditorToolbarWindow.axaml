@@ -1,0 +1,55 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:icons="using:ShareX.Icons"
+        xmlns:controls="using:ShareX.AvaloniaUI.Controls"
+        xmlns:editorControls="using:ShareX.ImageEditor.Presentation.Controls"
+        xmlns:localization="using:ShareX.Tools.Localization"
+        x:Class="ShareX.Tools.PinnedEditorToolbarWindow"
+        WindowDecorations="None"
+        ShowInTaskbar="False"
+        ShowActivated="False"
+        CanResize="False"
+        Topmost="True"
+        Background="Transparent"
+        TransparencyLevelHint="Transparent"
+        SizeToContent="WidthAndHeight"
+        WindowStartupLocation="Manual">
+    <StackPanel Orientation="Horizontal"
+                Spacing="4"
+                Background="Transparent">
+        <editorControls:AnnotationToolbar x:Name="AnnotationToolbarControl"
+                                          ShowEditingActions="True"
+                                          VerticalAlignment="Top"/>
+        <Border Classes="tool-panel"
+                Padding="2"
+                CornerRadius="4"
+                VerticalAlignment="Top">
+            <StackPanel Orientation="Horizontal" Spacing="2">
+                <Button Classes="picker-button" Width="34" Height="32" Padding="4"
+                        Click="OnPinClick"
+                        ToolTip.Tip="{x:Static localization:Strings.PinToScreenWindow_Pin_image}"
+                        AutomationProperties.Name="{x:Static localization:Strings.PinToScreenWindow_Pin_image}">
+                    <controls:IconPresenter Icon="{x:Static icons:AppIcons.Pin}"/>
+                </Button>
+                <Button Classes="picker-button" Width="34" Height="32" Padding="4"
+                        Click="OnSaveClick"
+                        ToolTip.Tip="{x:Static localization:Strings.PinToScreenWindow_Save_image}"
+                        AutomationProperties.Name="{x:Static localization:Strings.PinToScreenWindow_Save_image}">
+                    <controls:IconPresenter Icon="{x:Static icons:AppIcons.Save}"/>
+                </Button>
+                <Button Classes="picker-button" Width="34" Height="32" Padding="4"
+                        Click="OnCopyClick"
+                        ToolTip.Tip="{x:Static localization:Strings.PinToScreenWindow_Copy_image}"
+                        AutomationProperties.Name="{x:Static localization:Strings.PinToScreenWindow_Copy_image}">
+                    <controls:IconPresenter Icon="{x:Static icons:AppIcons.Copy}"/>
+                </Button>
+                <Button Classes="picker-button" Width="34" Height="32" Padding="4"
+                        Click="OnCloseClick"
+                        ToolTip.Tip="{x:Static localization:Strings.PinToScreenWindow_Close}"
+                        AutomationProperties.Name="{x:Static localization:Strings.PinToScreenWindow_Close}">
+                    <controls:IconPresenter Icon="{x:Static icons:AppIcons.Close}"/>
+                </Button>
+            </StackPanel>
+        </Border>
+    </StackPanel>
+</Window>

@@ -1,4 +1,4 @@
-﻿#region License Information (GPL v3)
+#region License Information (GPL v3)
 
 /*
     ShareX - A program that allows you to take screenshots and share any file type
@@ -53,7 +53,7 @@ namespace ShareX
         public HotkeyType Job = HotkeyType.None;
 
         public bool UseDefaultAfterCaptureJob = true;
-        public AfterCaptureTasks AfterCaptureJob = AfterCaptureTasks.CopyImageToClipboard | AfterCaptureTasks.SaveImageToFile;
+        public AfterCaptureTasks AfterCaptureJob = AfterCaptureTasks.CopyImageToClipboard;
 
         public bool UseDefaultAfterUploadJob = true;
         public AfterUploadTasks AfterUploadJob = AfterUploadTasks.CopyURLToClipboard;
@@ -309,7 +309,7 @@ namespace ShareX
         public bool PlaySoundAfterCapture = true;
         public bool PlaySoundAfterUpload = true;
         public bool PlaySoundAfterAction = true;
-        public bool ShowToastNotificationAfterTaskCompleted = true;
+        public bool ShowToastNotificationAfterTaskCompleted = false;
         public float ToastWindowDuration = 3f;
         public float ToastWindowFadeDuration = 1f;
         public ImageContentAlignment ToastWindowPlacement = ImageContentAlignment.BottomRight;
@@ -320,7 +320,13 @@ namespace ShareX
         public ToastClickAction ToastWindowRightClickAction = ToastClickAction.CloseNotification;
         public ToastClickAction ToastWindowMiddleClickAction = ToastClickAction.AnnotateImage;
         public int ToastWindowButtonSize = 40;
-        public List<NotificationActionButton> ToastWindowButtons = NotificationActionButton.CreateDefaultButtons();
+        public List<NotificationActionButton> ToastWindowButtons = new List<NotificationActionButton>()
+        {
+            new NotificationActionButton(ToastClickAction.PinToScreen),
+            new NotificationActionButton(ToastClickAction.CloseNotification),
+            new NotificationActionButton(ToastClickAction.PinToScreen),
+            new NotificationActionButton(ToastClickAction.Upload)
+        };
         public bool ToastWindowAutoHide = true;
         public bool DisableNotificationsOnFullscreen = false;
         public bool UseCustomCaptureSound = false;
@@ -359,7 +365,8 @@ namespace ShareX
 
         #region Image / Effects
 
-        public List<ImageEffectPreset> ImageEffectPresets = new List<ImageEffectPreset>() { ImageEffectPreset.GetDefaultPreset() };
+        // No preset ships by default; the effects panel starts empty until the user adds one.
+        public List<ImageEffectPreset> ImageEffectPresets = new List<ImageEffectPreset>();
         public int SelectedImageEffectPreset = 0;
 
         public bool ShowImageEffectsWindowAfterCapture = false;
@@ -382,7 +389,7 @@ namespace ShareX
     {
         #region Capture / General
 
-        public bool ShowCursor = true;
+        public bool ShowCursor = false;
         public decimal ScreenshotDelay = 0;
         public bool CaptureTransparent = false;
         public bool CaptureShadow = true;
@@ -406,6 +413,7 @@ namespace ShareX
 
         public FFmpegOptions FFmpegOptions = new FFmpegOptions();
         public bool ScreenRecordUseNative = true;
+        public bool ScreenRecordOpenVideoTrimmerAfterRecording = true;
         public bool ScreenRecordShowBar = true;
         public bool ScreenRecordSystemAudio = true;
         public string ScreenRecordSystemAudioDeviceId = "";
@@ -427,11 +435,13 @@ namespace ShareX
         public int ScreenRecordFPS = 30;
         public int GIFFPS = 15;
         public bool ScreenRecordShowCursor = true;
-        public bool ScreenRecordMouseHighlighter = false;
+        public bool ScreenRecordMouseHighlighter = true;
+        public bool ScreenRecordShowInputOverlay = true;
+        public RecordingInputOverlayOptions ScreenRecordInputOverlayOptions = new RecordingInputOverlayOptions();
         public bool ScreenRecordShowTimer = true;
         public bool ScreenRecordShowButtonLabels = false;
-        public bool ScreenRecordStartDelayEnabled = false;
-        public float ScreenRecordStartDelay = 3f;
+        public bool ScreenRecordStartDelayEnabled = true;
+        public float ScreenRecordStartDelay = 1f;
         public bool ScreenRecordFixedDuration = false;
         public float ScreenRecordDuration = 3f;
         public bool ScreenRecordTwoPassEncoding = false;

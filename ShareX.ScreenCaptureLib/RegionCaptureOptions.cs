@@ -1,4 +1,4 @@
-﻿#region License Information (GPL v3)
+#region License Information (GPL v3)
 
 /*
     ShareX - A program that allows you to take screenshots and share any file type
@@ -43,7 +43,7 @@ namespace ShareX.ScreenCaptureLib
         public const int ToolbarButtonSizeMinimum = 16;
         public const int ToolbarButtonSizeMaximum = 96;
 
-        public bool QuickCapture = true;
+        public bool QuickCapture = false;
         public bool MultiRegionMode = false;
         public bool DetectWindows = true;
         public bool DetectControls = true;
@@ -51,7 +51,7 @@ namespace ShareX.ScreenCaptureLib
         public int BackgroundDimStrength = 20;
         public bool DimAllExceptSelection = false;
         public List<ImageEditorToolbarItemOptions> ToolbarItems = new List<ImageEditorToolbarItemOptions>();
-        public bool CompactToolbar = false;
+        public bool CompactToolbar = true;
         // When enabled, the region capture toolbar is scaled so its buttons are this many pixels tall.
         public bool UseCustomToolbarButtonSize = false;
         public int ToolbarButtonSize = 32;

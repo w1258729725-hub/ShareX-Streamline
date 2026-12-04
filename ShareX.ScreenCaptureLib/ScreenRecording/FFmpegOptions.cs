@@ -1,4 +1,4 @@
-﻿#region License Information (GPL v3)
+#region License Information (GPL v3)
 
 /*
     ShareX - A program that allows you to take screenshots and share any file type
@@ -31,8 +31,9 @@ namespace ShareX.ScreenCaptureLib
     public class FFmpegOptions
     {
         // General
-        public bool OverrideCLIPath { get; set; } = false;
-        public string CLIPath { get; set; } = "";
+        // ffmpeg.exe ships next to ShareX.exe, so the relative path works on any machine.
+        public bool OverrideCLIPath { get; set; } = true;
+        public string CLIPath { get; set; } = "ffmpeg.exe";
         public string VideoSource { get; set; } = FFmpegCaptureDevice.GDIGrab.Value;
         public string AudioSource { get; set; } = FFmpegCaptureDevice.None.Value;
         public FFmpegVideoCodec VideoCodec { get; set; } = FFmpegVideoCodec.libx264;

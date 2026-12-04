@@ -2147,7 +2147,10 @@ Please run ShareX as administrator to change personal folder path.</value>
   <data name="ScreenRecorderBar_Cursor" xml:space="preserve">
     <value>Cursor</value>
   </data>
-  <data name="ScreenRecorderBar_LayoutPreview" xml:space="preserve">
+    <data name="ScreenRecorderBar_InputHints" xml:space="preserve">
+    <value>Input hints</value>
+  </data>
+<data name="ScreenRecorderBar_LayoutPreview" xml:space="preserve">
     <value>Layout preview</value>
   </data>
   <data name="ScreenRecorderBar_Microphone" xml:space="preserve">
@@ -2602,7 +2605,13 @@ Do you want to abort the active screen recording?</value>
   <data name="TaskSettingsWindow_HighlightMouseWhileRecording" xml:space="preserve">
     <value>Automatically start mouse highlighter</value>
   </data>
-  <data name="TaskSettingsWindow_IfClipboardContainsAFileURLDownloadAndUploadIt" xml:space="preserve">
+    <data name="TaskSettingsWindow_ShowInputHintsInRecording" xml:space="preserve">
+    <value>Show keyboard and mouse input hints in recording</value>
+  </data>
+  <data name="TaskSettingsWindow_InputHintsOptions" xml:space="preserve">
+    <value>Input hint style…</value>
+  </data>
+<data name="TaskSettingsWindow_IfClipboardContainsAFileURLDownloadAndUploadIt" xml:space="preserve">
     <value>If clipboard contains a file URL, download and upload it</value>
   </data>
   <data name="TaskSettingsWindow_IfClipboardContainsAFolderPathIndexAndUploadIt" xml:space="preserve">

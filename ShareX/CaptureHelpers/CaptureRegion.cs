@@ -56,9 +56,10 @@ namespace ShareX
                 : CaptureHelpers.GetScreenBounds();
 
             // The capture is already a new bitmap owned by this request, so it is handed over without a copy.
-            SKBitmap frozenScreenshot = activeMonitorMode
+            // Grabbing the whole virtual desktop can take a while on a busy machine, so it stays off the UI thread.
+            SKBitmap frozenScreenshot = await Task.Run(() => activeMonitorMode
                 ? screenshot.CaptureActiveMonitor()
-                : screenshot.CaptureFullscreen();
+                : screenshot.CaptureFullscreen());
 
             SKBitmap cursorBitmap = null;
             Point cursorPosition = Point.Empty;
@@ -98,7 +99,10 @@ namespace ShareX
             using (result.Image)
             {
                 Bitmap output = result.Image.Copy();
-                TaskMetadata metadata = new TaskMetadata(output);
+                TaskMetadata metadata = new TaskMetadata(output)
+                {
+                    CaptureRectangle = result.ScreenRectangle
+                };
 
                 if (result.ImageModified)
                 {

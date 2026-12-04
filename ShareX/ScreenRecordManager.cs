@@ -26,7 +26,9 @@
 using ShareX.HelpersLib;
 using ShareX.Localization;
 using ShareX.ScreenCaptureLib;
+using ShareX.ScreenCaptureLib.Presentation.RegionCapture;
 using ShareX.Tools;
+using Avalonia.Threading;
 using System;
 using System.Drawing;
 using System.IO;
@@ -139,58 +141,86 @@ namespace ShareX
             Rectangle captureRectangle = Rectangle.Empty;
             IntPtr captureWindow = IntPtr.Zero;
             TaskMetadata metadata = new TaskMetadata();
+            bool evenSize = useNative ? !isGif : taskSettings.CaptureSettings.FFmpegOptions.IsEvenSizeRequired;
+            bool regionFlow = startMethod == ScreenRecordStartMethod.Region;
 
-            switch (startMethod)
+            if (regionFlow)
             {
-                case ScreenRecordStartMethod.Region:
-                    var selection = await RegionCaptureTasks.GetRectangleRegionAsync(
-                        taskSettings.CaptureSettings.RegionCaptureOptions);
-                    if (selection != null)
-                    {
-                        captureRectangle = selection.Value.Rectangle;
-                        metadata.UpdateInfo(selection.Value.WindowInfo);
-                    }
-                    break;
-                case ScreenRecordStartMethod.ActiveWindow:
-                    if (taskSettings.CaptureSettings.CaptureClientArea)
-                    {
-                        captureRectangle = CaptureHelpers.GetActiveWindowClientRectangle();
-                    }
-                    else
-                    {
-                        captureRectangle = CaptureHelpers.GetActiveWindowRectangle();
-                    }
+                // The setup bar is shown underneath the region overlay: the selection stays editable there and
+                // pressing Record in the bar commits it and starts recording right away.
+                if (IsRecording || screenRecorder != null || nativeRecorder != null)
+                {
+                    return;
+                }
 
-                    IntPtr handle = NativeMethods.GetForegroundWindow();
-                    if (!taskSettings.CaptureSettings.CaptureClientArea) captureWindow = handle;
-                    WindowInfo activeWindowInfo = new WindowInfo(handle);
-                    metadata.UpdateInfo(activeWindowInfo);
-                    break;
-                case ScreenRecordStartMethod.CustomRegion:
-                    captureRectangle = taskSettings.CaptureSettings.CaptureCustomRegion;
-                    break;
-                case ScreenRecordStartMethod.LastRegion:
-                    captureRectangle = ApplicationState.Settings.ScreenRecordRegion;
-                    break;
+                IsRecording = true;
+
+                RegionPickResult picked = await PickRegionWithSetupBarAsync(taskSettings, useGifFps, useNative, evenSize);
+
+                if (picked == null)
+                {
+                    IsRecording = false;
+                    return;
+                }
+
+                captureRectangle = picked.Rectangle;
+                metadata.UpdateInfo(picked.WindowInfo);
+                fps = useGifFps ? taskSettings.CaptureSettings.GIFFPS : taskSettings.CaptureSettings.ScreenRecordFPS;
+            }
+            else
+            {
+                switch (startMethod)
+                {
+                    case ScreenRecordStartMethod.ActiveWindow:
+                        if (taskSettings.CaptureSettings.CaptureClientArea)
+                        {
+                            captureRectangle = CaptureHelpers.GetActiveWindowClientRectangle();
+                        }
+                        else
+                        {
+                            captureRectangle = CaptureHelpers.GetActiveWindowRectangle();
+                        }
+
+                        IntPtr handle = NativeMethods.GetForegroundWindow();
+                        if (!taskSettings.CaptureSettings.CaptureClientArea) captureWindow = handle;
+                        WindowInfo activeWindowInfo = new WindowInfo(handle);
+                        metadata.UpdateInfo(activeWindowInfo);
+                        break;
+                    case ScreenRecordStartMethod.CustomRegion:
+                        captureRectangle = taskSettings.CaptureSettings.CaptureCustomRegion;
+                        break;
+                    case ScreenRecordStartMethod.LastRegion:
+                        captureRectangle = ApplicationState.Settings.ScreenRecordRegion;
+                        break;
+                }
             }
 
             Rectangle screenRectangle = CaptureHelpers.GetScreenBounds();
             captureRectangle = Rectangle.Intersect(captureRectangle, screenRectangle);
 
-            bool evenSize = useNative ? !isGif : taskSettings.CaptureSettings.FFmpegOptions.IsEvenSizeRequired;
             if (evenSize)
             {
                 captureRectangle = CaptureHelpers.EvenRectangleSize(captureRectangle);
             }
 
-            if (IsRecording || !captureRectangle.IsValid() || screenRecorder != null || nativeRecorder != null)
+            if (!regionFlow)
             {
+                if (IsRecording || !captureRectangle.IsValid() || screenRecorder != null || nativeRecorder != null)
+                {
+                    return;
+                }
+
+                IsRecording = true;
+            }
+            else if (!captureRectangle.IsValid())
+            {
+                IsRecording = false;
                 return;
             }
 
-            IsRecording = true;
+            bool showSetupBar = taskSettings.CaptureSettings.ScreenRecordShowBar && !regionFlow;
 
-            if (taskSettings.CaptureSettings.ScreenRecordShowBar)
+            if (showSetupBar)
             {
                 try
                 {
@@ -251,6 +281,10 @@ namespace ShareX
             recordForm.StopRequested += StopRecording;
             recordForm.Show();
 
+            // A recording that goes straight to the trimmer is written to a temporary folder, so nothing is saved
+            // until the user explicitly exports it. The trimmer removes the temporary file when it closes.
+            bool temporaryRecording = !isGif && taskSettings.CaptureSettings.ScreenRecordOpenVideoTrimmerAfterRecording;
+
             _ = Task.Run(async () =>
             {
                 try
@@ -268,11 +302,15 @@ namespace ShareX
                     {
                         extension = taskSettings.CaptureSettings.FFmpegOptions.Extension;
                     }
-                    string screenshotsFolder = TaskHelpers.GetScreenshotsFolder(taskSettings, metadata);
+                    string targetFolder = temporaryRecording
+                        ? GetTemporaryRecordingsFolder()
+                        : TaskHelpers.GetScreenshotsFolder(taskSettings, metadata);
                     string fileName = TaskHelpers.GetFileName(taskSettings, extension, metadata);
-                    string requestedPath = Path.Combine(screenshotsFolder, fileName);
+                    string requestedPath = Path.Combine(targetFolder, fileName);
                     bool nativeOverwriteCandidate = useNative && File.Exists(requestedPath);
-                    path = TaskHelpers.HandleExistsFile(requestedPath, taskSettings);
+                    path = temporaryRecording
+                        ? FileHelpers.GetUniqueFilePath(requestedPath)
+                        : TaskHelpers.HandleExistsFile(requestedPath, taskSettings);
                     bool replaceNativeOutput = nativeOverwriteCandidate && string.Equals(path, requestedPath, StringComparison.OrdinalIgnoreCase);
 
                     if (string.IsNullOrEmpty(path))
@@ -360,6 +398,9 @@ namespace ShareX
                             using (IDisposable highlighter = taskSettings.CaptureSettings.ScreenRecordMouseHighlighter
                                 ? await MouseHighlighterManager.BeginRecordingAsync(taskSettings.ToolsSettingsReference.MouseHighlighterOptions)
                                 : null)
+                            using (IDisposable inputHints = taskSettings.CaptureSettings.ScreenRecordShowInputOverlay && captureWindow == IntPtr.Zero
+                                ? await RecordingInputOverlayManager.TryBeginRecordingAsync(captureRectangle,
+                                    taskSettings.CaptureSettings.ScreenRecordInputOverlayOptions) : null)
                             {
                                 if (recordForm.Status != ScreenRecordingStatus.Aborted && recordForm.Status != ScreenRecordingStatus.Stopped)
                                 {
@@ -439,6 +480,21 @@ namespace ShareX
                 FileHelpers.DeleteFile(tempPath);
             }).ContinueInCurrentContext(() =>
             {
+                if (temporaryRecording)
+                {
+                    // Nothing is saved, uploaded or renamed automatically: the trimmer owns the temporary file and
+                    // deletes it on close unless the user exports it.
+                    abortRequested = false;
+                    IsRecording = false;
+
+                    if (!string.IsNullOrEmpty(path) && File.Exists(path))
+                    {
+                        OpenVideoTrimmerAfterRecording(path, taskSettings, isGif);
+                    }
+
+                    return;
+                }
+
                 void FinishRecording(AfterCaptureWindowResult result)
                 {
                     if (result.Accepted)
@@ -458,6 +514,8 @@ namespace ShareX
 
                         WorkerTask task = WorkerTask.CreateFileJobTask(path, metadata, taskSettings, customFileName);
                         TaskManager.Start(task);
+
+                        OpenVideoTrimmerAfterRecording(path, taskSettings, isGif);
                     }
 
                     abortRequested = false;
@@ -474,6 +532,193 @@ namespace ShareX
                     IsRecording = false;
                 }
             });
+        }
+
+        private static bool IsVideoFile(string path) => Path.GetExtension(path).ToLowerInvariant() switch
+        {
+            ".mp4" or ".mkv" or ".webm" or ".mov" or ".avi" or ".m4v" or ".wmv" or ".ts" or ".mts" or ".m2ts" => true,
+            _ => false
+        };
+
+        private sealed record RegionPickResult(Rectangle Rectangle, WindowInfo WindowInfo);
+
+        /// <summary>
+        /// Shows the recorder setup bar next to the region overlay and waits for its Record button. The overlay
+        /// stays open after a selection, so pressing Record commits that selection and recording starts on it
+        /// without a second confirmation step. Cancelling either window ends the flow.
+        /// </summary>
+        private static async Task<RegionPickResult> PickRegionWithSetupBarAsync(TaskSettings taskSettings, bool useGifFps,
+            bool useNative, bool evenSize)
+        {
+            Rectangle captureRectangle = Rectangle.Empty;
+
+            ScreenRecorderBarWindow bar = new(taskSettings, Rectangle.Empty, IntPtr.Zero, useGifFps, useNative,
+                evenSize, showRegionOutline: false);
+
+            bar.ExternalRecordRequest = () =>
+            {
+                RegionCaptureWindow overlay = RegionCaptureIntegration.ActiveWindow;
+
+                if (overlay == null || !overlay.TryGetSelectionScreenRectangle(out Rectangle selected))
+                {
+                    return false;
+                }
+
+                captureRectangle = selected;
+                overlay.CompleteSelectionFromHost();
+                return true;
+            };
+
+            configurationBar = bar;
+
+            // The bar stays hidden until the user selects or starts drawing a region, then follows it live.
+            Task<bool> barTask = bar.ShowSetupAsync(startHidden: true);
+            Task<(Rectangle Rectangle, WindowInfo WindowInfo)?> pickTask = RegionCaptureTasks.GetRectangleRegionAsync(
+                taskSettings.CaptureSettings.RegionCaptureOptions, hostControlledCompletion: true);
+
+            // Cancelling the overlay (Esc) has to close the bar too, otherwise nothing would finish the flow.
+            _ = pickTask.ContinueWith(task =>
+            {
+                if (task.Result == null)
+                {
+                    Dispatcher.UIThread.Post(bar.Cancel);
+                }
+            }, TaskScheduler.Default);
+
+            RegionCaptureWindow subscribed = null;
+
+            void SyncBarWithSelection()
+            {
+                RegionCaptureWindow overlay = RegionCaptureIntegration.ActiveWindow;
+
+                if (overlay == null || bar.IsClosed)
+                {
+                    return;
+                }
+
+                bool hasSelection = overlay.TryGetSelectionScreenRectangle(out Rectangle live);
+
+                if (hasSelection)
+                {
+                    bar.UpdateRecordingRegion(live);
+                }
+
+                // Hidden while nothing is selected or being drawn; shown as soon as the selection starts.
+                bar.SetBarVisible(hasSelection || overlay.IsSelecting);
+            }
+
+            // A double click inside the selection is the same as pressing Record in the bar.
+            void OnCommitRequested()
+            {
+                if (bar.IsClosed)
+                {
+                    return;
+                }
+
+                bar.RequestRecord();
+            }
+
+            // The overlay covers the whole screen, so keep the bar on top of it. The selection itself is pushed
+            // by the overlay's SelectionChanged event, so the bar follows the region without any polling lag.
+            DispatcherTimer keepOnTop = new() { Interval = TimeSpan.FromMilliseconds(150) };
+            keepOnTop.Tick += (_, _) =>
+            {
+                if (bar.IsClosed)
+                {
+                    return;
+                }
+
+                bar.BringToFront();
+
+                RegionCaptureWindow overlay = RegionCaptureIntegration.ActiveWindow;
+
+                if (overlay != null && !ReferenceEquals(overlay, subscribed))
+                {
+                    if (subscribed != null)
+                    {
+                        subscribed.SelectionChanged -= SyncBarWithSelection;
+                        subscribed.CommitRequested -= OnCommitRequested;
+                    }
+
+                    subscribed = overlay;
+                    subscribed.SelectionChanged += SyncBarWithSelection;
+                    subscribed.CommitRequested += OnCommitRequested;
+                    SyncBarWithSelection();
+                }
+            };
+            keepOnTop.Start();
+
+            bool record;
+
+            try
+            {
+                record = await barTask;
+            }
+            finally
+            {
+                keepOnTop.Stop();
+
+                if (subscribed != null)
+                {
+                    subscribed.SelectionChanged -= SyncBarWithSelection;
+                    subscribed.CommitRequested -= OnCommitRequested;
+                }
+            }
+
+            if (!record)
+            {
+                RegionCaptureIntegration.ActiveWindow?.CancelFromHost();
+                await pickTask;
+                if (ReferenceEquals(configurationBar, bar)) configurationBar = null;
+                bar.Cancel();
+                return null;
+            }
+
+            (Rectangle Rectangle, WindowInfo WindowInfo)? selection = await pickTask;
+
+            if (ReferenceEquals(configurationBar, bar))
+            {
+                configurationBar = null;
+            }
+
+            if (selection == null)
+            {
+                bar.Cancel();
+                return null;
+            }
+
+            bar.Commit(taskSettings);
+            SettingManager.SaveApplicationConfigAsync();
+            SettingManager.SaveHotkeysConfigAsync();
+
+            return new RegionPickResult(selection.Value.Rectangle, selection.Value.WindowInfo);
+        }
+
+        /// <summary>
+        /// Opens the trimmer for a finished video recording so the clip can be trimmed and then copied to the
+        /// clipboard or saved locally. GIF and animated image recordings are left untouched.
+        /// </summary>
+        private static void OpenVideoTrimmerAfterRecording(string path, TaskSettings taskSettings, bool isGif)
+        {
+            if (isGif || !taskSettings.CaptureSettings.ScreenRecordOpenVideoTrimmerAfterRecording)
+            {
+                return;
+            }
+
+            if (string.IsNullOrEmpty(path) || !File.Exists(path) || !IsVideoFile(path))
+            {
+                return;
+            }
+
+            TaskHelpers.OpenVideoTrimmer(taskSettings, path, deleteSourceOnClose: true);
+        }
+
+        /// <summary>Folder for recordings that are only kept until the trimmer closes.</summary>
+        private static string GetTemporaryRecordingsFolder()
+        {
+            string folder = Path.Combine(Path.GetTempPath(), "ShareX", "Recordings");
+            Directory.CreateDirectory(folder);
+            return folder;
         }
 
         private static async Task<bool> RecordNativeAsync(string path, IntPtr captureWindow, TaskSettings settings, bool replaceExisting, bool isGif)
@@ -517,6 +762,7 @@ namespace ShareX
                     // Initialize the GPU, codecs and audio endpoints before the countdown.
                     // Prepare does not start video or audio capture.
                     await nativeRecorder.PrepareAsync();
+
                     int delay = settings.CaptureSettings.ScreenRecordStartDelayEnabled
                         ? (int)(settings.CaptureSettings.ScreenRecordStartDelay * 1000) : 0;
                     if (delay > 0)
@@ -537,6 +783,9 @@ namespace ShareX
                     recordForm.ChangeState(ScreenRecordState.AfterStart);
                     using (IDisposable highlighter = settings.CaptureSettings.ScreenRecordMouseHighlighter
                         ? await MouseHighlighterManager.BeginRecordingAsync(settings.ToolsSettings.MouseHighlighterOptions) : null)
+                    using (IDisposable inputHints = settings.CaptureSettings.ScreenRecordShowInputOverlay && captureWindow == IntPtr.Zero
+                        ? await RecordingInputOverlayManager.TryBeginRecordingAsync(recordForm.RecordingRegion,
+                            settings.CaptureSettings.ScreenRecordInputOverlayOptions) : null)
                     {
                         nativeRecorder.EncodingProgressChanged += progress =>
                         {
