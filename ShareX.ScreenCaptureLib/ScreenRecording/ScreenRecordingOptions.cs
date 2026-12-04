@@ -1,4 +1,4 @@
-﻿#region License Information (GPL v3)
+#region License Information (GPL v3)
 
 /*
     ShareX - A program that allows you to take screenshots and share any file type
@@ -340,7 +340,8 @@ namespace ShareX.ScreenCaptureLib
         private void AppendInputDevice(StringBuilder args, string inputDevice, bool audioSource)
         {
             args.Append($"-f {inputDevice} ");
-            args.Append("-thread_queue_size 1024 "); // This option sets the maximum number of queued packets when reading from the file or device.
+            // thread_queue_size is no longer an input option in FFmpeg 9.1 (it moved to the muxer and the input
+            // side is rejected outright), so it is not emitted here. gdigrab and dshow do not need it.
             args.Append("-rtbufsize 256M "); // Default real time buffer size is 3041280 (3M)
 
             if (audioSource)

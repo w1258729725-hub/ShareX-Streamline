@@ -37,6 +37,7 @@ using MessageBox = ShareX.AvaloniaUI.MessageBox;
 using MessageBoxButtons = ShareX.AvaloniaUI.MessageBoxButtons;
 using MessageBoxIcon = ShareX.AvaloniaUI.MessageBoxIcon;
 using NativeRecordingOptions = ShareX.ScreenRecordingLib.RecordingOptions;
+using NativeRecordingResult = ShareX.ScreenRecordingLib.RecordingResult;
 using NativeScreenRecorder = ShareX.ScreenRecordingLib.ScreenRecorder;
 
 namespace ShareX
@@ -806,7 +807,7 @@ namespace ShareX
                         else if (recordForm.Status == ScreenRecordingStatus.Stopped)
                             nativeRecorder.RequestStop();
                         else ScreenRecorder_RecordingStarted();
-                        var result = await nativeRecorder.Completion;
+                        var result = await AwaitNativeCompletionAsync(nativeRecorder);
                         completed = true;
                         DebugHelper.WriteLine("Native screen recording completed. Encoder: {0}, hardware: {1}, frames: {2}, dropped: {3}, audio discontinuities: {4}",
                             result.Encoder.Name, result.Encoder.IsHardwareAccelerated, result.VideoFrames, result.DroppedVideoFrames, result.AudioDiscontinuities);
@@ -889,6 +890,55 @@ namespace ShareX
                 recorder.RequestAbort();
                 throw new TimeoutException($"Native screen recording could not {stepName} within {(int)NativeStepTimeout.TotalSeconds} seconds. " +
                     "This display may not support Windows Graphics Capture. Turn off \"Use native screen recorder\" in the capture settings to record with FFmpeg instead.");
+            }
+        }
+
+        /// <summary>How long a stop request may take to turn into a finalized file before the session is abandoned.</summary>
+        private static readonly TimeSpan NativeStopTimeout = TimeSpan.FromSeconds(5);
+
+        /// <summary>
+        /// Waits for the native recording to finish. The recorder finalizes the file on its own capture thread, so a
+        /// thread blocked inside Windows Graphics Capture or the media encoder never completes. Once the user asks to
+        /// stop, the wait is bounded; a timed out session is aborted so the caller can clean up the window, delete the
+        /// partial file and accept the next recording instead of leaving the shortcut dead.
+        /// </summary>
+        private static async Task<NativeRecordingResult> AwaitNativeCompletionAsync(NativeScreenRecorder recorder)
+        {
+            DateTime stopRequestedAt = default;
+
+            while (true)
+            {
+                try
+                {
+                    return await recorder.Completion.WaitAsync(TimeSpan.FromMilliseconds(250));
+                }
+                catch (TimeoutException)
+                {
+                    // Still recording; check whether a stop was requested meanwhile.
+                }
+
+                bool stopping = recordForm.Status is ScreenRecordingStatus.Stopped or ScreenRecordingStatus.Aborted
+                    || recordForm.RestartRequested;
+
+                if (!stopping)
+                {
+                    stopRequestedAt = default;
+                    continue;
+                }
+
+                if (stopRequestedAt == default)
+                {
+                    stopRequestedAt = DateTime.UtcNow;
+                }
+                else if (DateTime.UtcNow - stopRequestedAt > NativeStopTimeout)
+                {
+                    DebugHelper.WriteLine("Native screen recording: the recorder did not finish {0} seconds after the stop request. Abandoning the session.",
+                        (int)NativeStopTimeout.TotalSeconds);
+                    recorder.RequestAbort();
+                    throw new TimeoutException($"The native recorder did not stop within {(int)NativeStopTimeout.TotalSeconds} seconds. " +
+                        "Its capture or encoding thread is stuck, so the unfinished recording was discarded. " +
+                        "Turn off \"Use native screen recorder\" in the capture settings to record with FFmpeg instead.");
+                }
             }
         }
 

@@ -136,12 +136,14 @@ public sealed class ScreenRecorder : IDisposable, IAsyncDisposable
     /// <summary>Nonblocking stop request, safe from a UI thread. Await StopAsync or Completion to finalize the output.</summary>
     public void RequestStop()
     {
+        ReportDiagnostic("Stop requested.");
         lock (sync) { if (!disposed) stop.Set(); }
     }
 
     /// <summary>Discard this recording and cancel any pending GIF encoding.</summary>
     public void RequestAbort()
     {
+        ReportDiagnostic("Abort requested.");
         Interlocked.Exchange(ref aborted, 1);
         RequestStop();
     }
@@ -188,21 +190,25 @@ public sealed class ScreenRecorder : IDisposable, IAsyncDisposable
                 camera.Stride, camera.YuvMatrix, camera.NominalRange, options, width, height);
             AudioMixer mixer = new(clock);
             using WasapiCapture? audio = options.HasAudio ? new(options, mixer) : null;
+            ReportDiagnostic($"Capture session ready: {targets.Count} target(s), {width}x{height}, encoder {Encoder?.Name ?? "none"}, audio {(audio == null ? "off" : "on")}.");
             prepared.TrySetResult();
             if (WaitHandle.WaitAny([stop, begin]) == 0) throw new OperationCanceledException("Recording stopped before capture began.");
             camera?.Start();
             audio?.Start();
             capture.Start();
             long waitStart = RecordingClock.Now;
+            long firstFrameWaited = 0;
             while (!capture.HasFrame)
             {
                 if (stop.WaitOne(5)) throw new OperationCanceledException("Recording stopped before the first video frame.");
                 if (audio?.Failure is Exception audioFailure) throw new IOException("Windows audio capture failed.", audioFailure);
                 capture.Update();
                 if (capture.HasEnded) throw new IOException("The capture target closed or changed size before recording started.");
-                if (RecordingClock.Now - waitStart > TimeSpan.FromSeconds(10).Ticks)
+                firstFrameWaited = RecordingClock.Now - waitStart;
+                if (firstFrameWaited > TimeSpan.FromSeconds(10).Ticks)
                     throw new TimeoutException("Windows did not deliver a capture frame. The window may be minimized, protected, or unavailable.");
             }
+            ReportDiagnostic($"First capture frame after {firstFrameWaited / TimeSpan.TicksPerMillisecond} ms.");
             clock.Start(capture.LatestTimestamp);
             Volatile.Write(ref recording, 1);
             long nextFrame = 0, written = 0, dropped = 0, audioFrame = 0;
@@ -336,6 +342,7 @@ public sealed class ScreenRecorder : IDisposable, IAsyncDisposable
                 if (WaitHandle.WaitAny(waits) == 0) break;
             }
             // Stop and drain capture before writing the final audio blocks and finalizing the container.
+            ReportDiagnostic($"Recording loop finished after {written} frames ({dropped} dropped); finalizing the file.");
             audio?.Dispose();
             clock.Stop();
             Volatile.Write(ref recording, 0);
@@ -344,16 +351,18 @@ public sealed class ScreenRecorder : IDisposable, IAsyncDisposable
             WriteAudioUntil(writer, mixer, audioBlock, ref audioFrame, duration, options.HasAudio, true);
             if (written == 0) throw new IOException("No video frames were accepted by the encoder.");
             writer?.Finish();
+            ReportDiagnostic("The output file was finalized.");
             if (gifWriter != null)
             {
                 capture.Dispose();
                 camera?.Dispose();
                 gifWriter.Finish(duration, ReportEncodingProgress, () => Volatile.Read(ref aborted) != 0);
             }
-            completed.TrySetResult(new(options.OutputPath, TimeSpan.FromTicks(duration), written, dropped, mixer.Discontinuities, Encoder));
+            completed.TrySetResult(new(options.OutputPath, TimeSpan.FromTicks(duration), written, dropped, mixer.Discontinuities, Encoder!));
         }
         catch (Exception ex)
         {
+            ReportDiagnostic($"Recording failed: {ex.GetType().Name}: {ex.Message}");
             if (ownsOutput)
             {
                 try { File.Delete(options.OutputPath); }

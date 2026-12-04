@@ -412,7 +412,7 @@ namespace ShareX
         #region Capture / Screen recorder
 
         public FFmpegOptions FFmpegOptions = new FFmpegOptions();
-        public bool ScreenRecordUseNative = true;
+        public bool ScreenRecordUseNative = false;
         public bool ScreenRecordOpenVideoTrimmerAfterRecording = true;
         public bool ScreenRecordShowBar = true;
         public bool ScreenRecordSystemAudio = true;
