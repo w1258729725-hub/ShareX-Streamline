@@ -110,3 +110,52 @@ jobs:
           files: Output/ShareX-*-portable-x64.zip
           draft: false
           prerelease: false
+
+  latest:
+    name: Latest pre-release
+    needs: build
+    # Every push to a branch refreshes the rolling pre-release, so there is a public
+    # download link that always points at the newest build. Version tags go through
+    # the release job above instead.
+    if: ${{ !startsWith(github.ref, 'refs/tags/') }}
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Download portable package
+        uses: actions/download-artifact@v8
+        with:
+          name: ShareX-portable-x64
+          path: Output
+
+      - name: Update latest pre-release
+        uses: softprops/action-gh-release@v2
+        with:
+          name: ShareX Streamline（最新构建）
+          tag_name: latest
+          target_commitish: ${{ github.sha }}
+          body: |
+            > 这是**预发布的最新构建**，随每次 push 自动更新，不是正式版本。
+            > 稳定版请见 [Releases](https://github.com/${{ github.repository }}/releases)。
+
+            - 分支：`${{ github.ref_name }}`
+            - 提交：`${{ github.sha }}`
+            - 构建：[#${{ github.run_number }}](${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }})
+
+            ## 使用
+
+            便携包，自带 .NET 10 运行时与 ffmpeg。解压后直接运行 `ShareX.exe`，配置写在程序目录的 `ShareX\` 文件夹。
+
+            | 功能 | 快捷键 |
+            | --- | --- |
+            | 区域截图 | `Ctrl+Shift+X` |
+            | 全屏截图 | `PrintScreen` |
+            | 活动窗口截图 | `Alt+PrintScreen` |
+            | 区域录屏 | `Ctrl+Shift+C` |
+            | 录制 GIF | `Ctrl+Shift+PrintScreen` |
+
+            > 未做代码签名，首次运行可能触发 Windows SmartScreen 提示。
+          files: Output/ShareX-*-portable-x64.zip
+          overwrite_files: true
+          draft: false
+          prerelease: true
+          make_latest: false
