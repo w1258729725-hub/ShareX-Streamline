@@ -36,6 +36,7 @@
 - **选中即录**：框选/单击选中区域后，点设置条的「开始录制」**或直接在选区内双击**，立刻在所选区域开始录制，没有二次确认界面。
 - **设置条位置自适应**：设置条跟随选区，优先放在选区下方，下方空间不足时自动放到上方；显示/隐藏带淡入淡出位移动效，未选中时不显示。
 - **录制控制条**：录制中显示计时/暂停/重开/中止，控制条同样围绕选区摆放（下方优先，否则上方），并可按需要隐藏计时或按钮文字。
+- **按键/鼠标输入浮层**：录制时可叠加显示实时按键与鼠标动作（按住时长、最多显示数量、背景/文字/高亮配色可调），**技术方案参考 [Keyviz](https://github.com/mulaRahul/keyviz)**。
 
 ### 录屏后的视频剪辑器
 
@@ -43,6 +44,7 @@
 - **复制到剪贴板 / 导出 GIF 照常可用**：这两项会在临时目录生成中间文件并复制到剪贴板，关闭剪辑器时自动清理，不在截图目录里留垃圾文件。
 - **标注功能本地化**：标注工具条（选择 / 文字 / 方框、播放头对齐、删除、全部清除）以及样式区（内容 / 大小 / 粗细 / 颜色 / 填充）的所有文案和悬浮提示均已本地化。
 - **粗细改为可选下拉**：边框粗细从自由输入改为 **1~10** 下拉，列表最多显示 5 行，其余用滚轮或右侧滚动条查找；选中文字标注时自动隐藏该行。
+- **编辑器形态参考 [OpenCut](https://github.com/opencut-app/opencut-classic)**：时间轴 + 选区裁剪 + 预览播放 + 叠层标注 + FFmpeg 导出的整体结构，思路来自 OpenCut 这类「时间轴式视频编辑器」。
 
 ### 应用层
 
@@ -63,7 +65,16 @@
 
 > 区域截图默认只把结果复制到剪贴板（不弹编辑器、不贴图）；录屏默认使用系统原生录制器（不依赖 ffmpeg），录制完成后直接进入视频剪辑器。
 
-## 使用到的开源项目
+## 技术方案参考
+
+| 项目 | 借鉴的方案 | 对应本项目实现 | 许可证 |
+| --- | --- | --- | --- |
+| [Keyviz](https://github.com/mulaRahul/keyviz) | 实时按键 / 鼠标动作可视化：键帽浮层、按住时长、同时按下的组合键并排展示、淡出动画与配色 | `ShareX.Tools/Tools/RecordingInputOverlay/`（录制时的输入浮层：`RecordingInputHook` 抓键鼠、`RecordingInputOverlayService` 管理显示、`RecordingInputOverlayOptions` 提供按住时长/最大数量/配色设置） | GPL-3.0 |
+| [OpenCut (classic)](https://github.com/opencut-app/opencut-classic) | 时间轴式视频编辑器：轨道与播放头、入点/出点裁剪、实时预览、叠层（文字/方框）与导出管线 | `ShareX.Tools/Tools/VideoTrimmer/`（`VideoTrimmerTimeline` 时间轴、`WindowsMediaPlayer` 预览、`Annotations/` 叠层渲染、`VideoAnnotationOverlayFilter` 生成 FFmpeg `-filter_complex` 把标注烧进视频） | MIT |
+
+> 两者都是**技术方案/交互形态上的参考**，代码为本项目按 ShareX 的技术栈（Avalonia + SkiaSharp + FFmpeg + Win32 钩子）重新实现，未直接引入其源码或依赖。Keyviz 与 OpenCut classic 均为 MIT/GPL 许可的开源项目，此处按原样致谢。
+
+## 构建与运行时依赖
 
 本项目是 ShareX 的衍生作品，完整继承了其依赖结构，并在其上增加了少量组件。下列项目均按其原始许可证分发，许可证原文见 [`Licenses/`](./Licenses) 目录与各项目主页。
 
@@ -145,4 +156,6 @@ dotnet run --project ShareX.Setup -c Release -- -Job CreatePortable -Platform x6
 
 - [ShareX](https://github.com/ShareX/ShareX) 及其贡献者：提供了完整的截图/录屏/上传基础设施
 - [Snipaste](https://zh.snipaste.com/)：本项目区域截图/录屏的交互流程（选区旁工具条、一键复制/保存/贴图、贴图落在原处）借鉴自它
+- [Keyviz](https://github.com/mulaRahul/keyviz)：录制时的按键/鼠标输入可视化方案参考
+- [OpenCut (classic)](https://github.com/opencut-app/opencut-classic)：视频剪辑器的时间轴/裁剪/叠层导出方案参考
 - 以及上面列出的所有开源项目的作者
