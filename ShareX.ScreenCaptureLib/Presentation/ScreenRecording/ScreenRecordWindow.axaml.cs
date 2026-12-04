@@ -250,6 +250,8 @@ public partial class ScreenRecordWindow : Window, IDisposable
 
     public void StartStopRecording()
     {
+        DebugHelper.WriteLine("Screen record window: toggle requested. Status: {0}, restart requested: {1}", Status, RestartRequested);
+
         if (Status == ScreenRecordingStatus.Working)
         {
             AbortRecording();
@@ -267,6 +269,13 @@ public partial class ScreenRecordWindow : Window, IDisposable
         }
         else
         {
+            // An aborted or already stopped session left the controls on screen. Ask the manager to clean up
+            // instead of silently ignoring the shortcut, which used to leave the hotkey dead until restart.
+            if (Status is ScreenRecordingStatus.Aborted or ScreenRecordingStatus.Stopped)
+            {
+                OnStopRequested();
+            }
+
             RecordResetEvent.Set();
         }
     }

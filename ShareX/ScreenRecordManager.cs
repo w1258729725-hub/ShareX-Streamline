@@ -478,7 +478,16 @@ namespace ShareX
 
                 FileHelpers.DeleteFile(concatPath);
                 FileHelpers.DeleteFile(tempPath);
-            }).ContinueInCurrentContext(() =>
+            }).ContinueWith(task =>
+                {
+                    // ContinueInCurrentContext does not observe faults, so log them here. Without this a failure
+                    // inside the recording task resets the UI silently and leaves no trace in the log.
+                    if (task.Exception != null)
+                    {
+                        DebugHelper.WriteException(task.Exception.GetBaseException(), "Screen recording task failed.");
+                    }
+                }, TaskScheduler.Default)
+                .ContinueInCurrentContext(() =>
             {
                 if (temporaryRecording)
                 {
@@ -761,7 +770,7 @@ namespace ShareX
                     recordForm.ChangeState(ScreenRecordState.BeforeStart);
                     // Initialize the GPU, codecs and audio endpoints before the countdown.
                     // Prepare does not start video or audio capture.
-                    await nativeRecorder.PrepareAsync();
+                    await AwaitNativeStepAsync(nativeRecorder, nativeRecorder.PrepareAsync(), "prepare the capture session");
 
                     int delay = settings.CaptureSettings.ScreenRecordStartDelayEnabled
                         ? (int)(settings.CaptureSettings.ScreenRecordStartDelay * 1000) : 0;
@@ -778,7 +787,7 @@ namespace ShareX
                     {
                         await nativeRecorder.DisposeAsync();
                         nativeRecorder = CreateNativeRecorder(options with { Region = recordForm.RecordingRegion });
-                        await nativeRecorder.PrepareAsync();
+                        await AwaitNativeStepAsync(nativeRecorder, nativeRecorder.PrepareAsync(), "prepare the capture session for the moved region");
                     }
                     recordForm.ChangeState(ScreenRecordState.AfterStart);
                     using (IDisposable highlighter = settings.CaptureSettings.ScreenRecordMouseHighlighter
@@ -791,7 +800,7 @@ namespace ShareX
                         {
                             if (progress == 0) highlighter?.Dispose();
                         };
-                        await nativeRecorder.StartAsync();
+                        await AwaitNativeStepAsync(nativeRecorder, nativeRecorder.StartAsync(), "start capture");
                         if (recordForm.Status == ScreenRecordingStatus.Aborted || recordForm.RestartRequested)
                             nativeRecorder.RequestAbort();
                         else if (recordForm.Status == ScreenRecordingStatus.Stopped)
@@ -809,8 +818,31 @@ namespace ShareX
                 }
                 finally
                 {
-                    await nativeRecorder.DisposeAsync();
+                    // A capture thread stuck inside Windows Graphics Capture never signals completion, so the
+                    // shutdown of a failed session must itself be bounded. Without this the whole recording
+                    // path waits forever and the shortcut stops responding.
+                    NativeScreenRecorder session = nativeRecorder;
                     nativeRecorder = null;
+                    if (session != null)
+                    {
+                        try
+                        {
+                            await session.DisposeAsync().AsTask().WaitAsync(NativeSessionShutdownTimeout);
+                        }
+                        catch (TimeoutException)
+                        {
+                            DebugHelper.WriteLine("Native screen recording: the capture thread did not shut down within {0} seconds. The session was abandoned.", (int)NativeSessionShutdownTimeout.TotalSeconds);
+                        }
+                        catch (Exception e)
+                        {
+                            DebugHelper.WriteException(e, "Native screen recording: could not shut down the session cleanly.");
+                        }
+                    }
+                    if (!completed)
+                    {
+                        // Zero frame fragments have no moov box and cannot be played, so never leave them behind.
+                        FileHelpers.DeleteFile(recordingPath);
+                    }
                     recordForm.ChangeState(ScreenRecordState.RecordingEnd);
                 }
                 if (recordForm.RestartRequested)
@@ -830,6 +862,33 @@ namespace ShareX
                     }
                 }
                 return aborted || !completed;
+            }
+        }
+
+        /// <summary>How long a single native capture step may take before the session is abandoned.</summary>
+        private static readonly TimeSpan NativeStepTimeout = TimeSpan.FromSeconds(15);
+
+        /// <summary>How long a failed native session may take to shut down before it is abandoned.</summary>
+        private static readonly TimeSpan NativeSessionShutdownTimeout = TimeSpan.FromSeconds(5);
+
+        /// <summary>
+        /// Native capture blocks inside Windows Graphics Capture on some virtual display adapters and never
+        /// reports an error, so every step is bounded. A timed out session is aborted, its partial output is
+        /// removed and the caller gets an actionable message instead of a frozen recorder.
+        /// </summary>
+        private static async Task AwaitNativeStepAsync(NativeScreenRecorder recorder, Task step, string stepName)
+        {
+            try
+            {
+                await step.WaitAsync(NativeStepTimeout);
+            }
+            catch (TimeoutException)
+            {
+                DebugHelper.WriteLine("Native screen recording: {0} did not finish within {1} seconds. Aborting the session.",
+                    stepName, (int)NativeStepTimeout.TotalSeconds);
+                recorder.RequestAbort();
+                throw new TimeoutException($"Native screen recording could not {stepName} within {(int)NativeStepTimeout.TotalSeconds} seconds. " +
+                    "This display may not support Windows Graphics Capture. Turn off \"Use native screen recorder\" in the capture settings to record with FFmpeg instead.");
             }
         }
 

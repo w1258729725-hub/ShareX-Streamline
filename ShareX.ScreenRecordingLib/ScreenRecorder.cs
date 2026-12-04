@@ -397,26 +397,74 @@ public sealed class ScreenRecorder : IDisposable, IAsyncDisposable
         }
     }
 
+    /// <summary>How long shutdown waits for the capture thread before abandoning it.</summary>
+    private static readonly TimeSpan ShutdownTimeout = TimeSpan.FromSeconds(5);
+
     public void Dispose()
+    {
+        Dispose(Timeout.InfiniteTimeSpan);
+    }
+
+    /// <summary>
+    /// Stops the worker and releases the wait handles. When the capture thread is stuck inside Windows
+    /// Graphics Capture the join times out; the handles are then left allocated rather than torn down under a
+    /// running thread, which is safer than blocking the caller forever.
+    /// </summary>
+    public void Dispose(TimeSpan joinTimeout)
     {
         lock (sync)
         {
             if (disposed) return;
             stop.Set();
         }
-        worker?.Join();
+
+        bool exited = true;
+
+        if (worker != null)
+        {
+            if (joinTimeout == Timeout.InfiniteTimeSpan)
+            {
+                worker.Join();
+            }
+            else
+            {
+                exited = worker.Join(joinTimeout);
+            }
+        }
+
         lock (sync)
         {
             if (disposed) return;
             disposed = true;
-            stop.Dispose(); begin.Dispose(); changed.Dispose();
+
+            if (exited)
+            {
+                stop.Dispose(); begin.Dispose(); changed.Dispose();
+            }
         }
     }
 
     public async ValueTask DisposeAsync()
     {
         RequestStop();
-        if (worker != null) { try { await Completion.ConfigureAwait(false); } catch { } }
-        Dispose();
+
+        if (worker != null)
+        {
+            try
+            {
+                await Completion.WaitAsync(ShutdownTimeout).ConfigureAwait(false);
+            }
+            catch (TimeoutException)
+            {
+                // The capture thread is blocked inside Windows Graphics Capture and will not observe the stop
+                // request. Fall through so the caller is not stuck waiting for it.
+            }
+            catch
+            {
+                // A failed session already reported its error through Completion.
+            }
+        }
+
+        Dispose(ShutdownTimeout);
     }
 }
